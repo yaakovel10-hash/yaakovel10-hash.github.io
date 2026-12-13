@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "1";
+const VERSION = "2";
 
 const { DEPTS, CHAINS, ITEMS, KW } = KCAT;
 const ART = KART, IC = KIC;
@@ -200,6 +200,15 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = 
 addEventListener("appinstalled", () => { const t = $("#instDone"); if (t) { t.classList.remove("hidden"); wa(t, [{ transform: "scale(.9)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300 }); } });
 
 // a join link: #j=<token>
+(function grabShare() {
+  const q = new URLSearchParams(location.search);
+  if (q.has("text") || q.has("title")) {
+    LS.set("share", { title: q.get("title") || "", text: [q.get("text") || "", q.get("url") || ""].filter(Boolean).join("\n"), at: Date.now() });
+    q.delete("text"); q.delete("title"); q.delete("url"); q.delete("share");
+    const rest = q.toString();
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + "#/");
+  }
+})();
 (function grabJoin() { const m = /[#&]j=([a-z0-9]{8,40})/i.exec(location.hash); if (m) { LS.set("join", m[1]); history.replaceState(null, "", location.pathname + location.search + "#/"); } })();
 
 /* ---------- toast & sheets ---------- */
@@ -354,7 +363,7 @@ function profileSheet() {
 /* ----- list screen ----- */
 function stopList() { S.unsubList.forEach(f => { try { f(); } catch (_) {} }); S.unsubList = []; S.lid = null; S.list = null; S.items = []; S.hist = null; S.rems = []; }
 function renderList(id) {
-  stopList(); S.lid = id; S.first = true;
+  stopList(); S.lid = id; S.first = true; LS.set("last", id);
   const s = screen(`<div class="top"><button class="ibtn" id="bk" aria-label="חזרה">${IC.back}</button><button class="ttl" id="tt" style="text-align:start"> </button>
       <button class="ibtn" id="bp" aria-label="כמה זה יעלה">${IC.dollar}</button><button class="ibtn" id="bm" aria-label="עוד">${IC.more}</button></div>
     <div class="prog"><i id="pg" style="width:0"></i></div><div class="sub" id="sub"></div><div class="sugs hidden" id="sugs"></div>
@@ -573,9 +582,9 @@ async function shareList(fresh) {
 /* "more" menu */
 function moreSheet() {
   sheet(S.list ? S.list.title : "", sb => {
-    const rows = [["share", IC.share, "שיתוף הרשימה", "שליחת קישור למי שתרצו"], ["prices", IC.dollar, "כמה זה יעלה", "השוואה בין רשתות השיווק"], ["stats", IC.chart, "סיכום חודשי ונתונים", "מה קונים הכי הרבה, מי מוסיף מה"], ["rem", IC.bell, "תזכורות", "התראה לטלפון בזמן שבוחרים"], ["set", IC.gear, "הגדרות הרשימה", "מפת הסופר, רשתות, חברים"]];
+    const rows = [["share", IC.share, "שיתוף הרשימה", "שליחת קישור למי שתרצו"], ["keep", IC.out, "שליחה ל-Keep", "פתק עם מה שנשאר לקנות"], ["prices", IC.dollar, "כמה זה יעלה", "השוואה בין רשתות השיווק"], ["stats", IC.chart, "סיכום חודשי ונתונים", "מה קונים הכי הרבה, מי מוסיף מה"], ["rem", IC.bell, "תזכורות", "התראה לטלפון בזמן שבוחרים"], ["set", IC.gear, "הגדרות הרשימה", "מפת הסופר, רשתות, חברים"]];
     sb.innerHTML = `<div class="box" style="padding:6px">${rows.map(r => `<button class="mem" data-a="${r[0]}" style="width:100%;text-align:start;padding:10px 8px;border-radius:12px"><span class="av" style="border-radius:12px;background:var(--accT)">${r[1]}</span><span class="tx"><b>${r[2]}</b><small>${r[3]}</small></span></button>`).join("")}</div>`;
-    $$("[data-a]", sb).forEach(b => b.onclick = () => { const a = b.dataset.a; closeSheet(true); ({ share: () => shareList(), prices: pricesSheet, stats: statsSheet, rem: remSheet, set: settingsSheet })[a](); });
+    $$("[data-a]", sb).forEach(b => b.onclick = () => { const a = b.dataset.a; closeSheet(true); ({ share: () => shareList(), keep: sendToKeep, prices: pricesSheet, stats: statsSheet, rem: remSheet, set: settingsSheet })[a](); });
   });
 }
 
@@ -812,6 +821,67 @@ async function enablePush() {
   } catch (e) { console.warn("push", e); toast("לא הצלחתי להפעיל התראות"); return false; }
 }
 
+/* ---------- Google Keep: send a list, receive a note ---------- */
+function keepText() {
+  const order = orderOf(S.list), todo = S.items.filter(i => !i.done);
+  return order.flatMap(d => todo.filter(i => i.dept === d).sort((a, b) => (a.at || 0) - (b.at || 0)))
+    .map(i => i.name + (i.qty && i.qty !== 1 ? " ×" + i.qty : "") + (i.note ? " (" + i.note + ")" : "")).join("\n");
+}
+async function sendToKeep() {
+  if (!S.list) return;
+  const text = keepText();
+  if (!text) { toast("אין מה לשלוח: כל הרשימה נקנתה"); return; }
+  try {
+    if (navigator.share) { await navigator.share({ title: S.list.title, text }); toast('ב-Keep: תפריט ⋮ ואז "הצגת תיבות סימון" הופך כל שורה לסימון'); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(S.list.title + "\n" + text); toast("הרשימה הועתקה. אפשר להדביק בפתק חדש ב-Keep"); } catch (_) { toast("השליחה לא הצליחה"); }
+}
+function parseShared(title, text) {
+  const out = [], seen = new Set();
+  String(text || "").split(/\r?\n/).forEach((l, k) => {
+    const done = /^\s*(☑|✔|✓|☒|\[x\])/i.test(l);
+    l = l.replace(/^\s*(☐|☑|✔|✓|☒|□|■|▪|•|·|\*|-|–|—|\[[ x]?\]|\d+[.)])\s*/i, "").replace(/\s+/g, " ").trim();
+    if (!l || l.length > 80 || /^https?:\/\//i.test(l)) return;
+    if (k === 0 && title && key(l) === key(title)) return;
+    const { name, qty } = parseIn(l); const kk = key(name);
+    if (!name || seen.has(kk)) return; seen.add(kk);
+    out.push({ name, qty, on: !done, dept: deptOf(name) });
+  });
+  return out;
+}
+function importSheet() {
+  const sh = LS.get("share", null); if (!sh || !S.user) return;
+  const its = parseShared(sh.title, sh.text);
+  S.shareOpen = true;
+  if (!its.length) { LS.del("share"); S.shareOpen = false; toast("לא מצאתי פריטים בפתק ששלחת"); return; }
+  const lists = S.lists.slice().sort((a, b) => (b.upd || 0) - (a.upd || 0));
+  let target = lists.some(l => l.id === LS.get("last", "")) ? LS.get("last", "") : (lists[0] ? lists[0].id : "new");
+  sheet("הוספה מ-Keep", sb => {
+    const draw = () => {
+      const n = its.filter(i => i.on).length;
+      sb.innerHTML = `<div class="fld"><label>לאיזו רשימה?</label><div class="row" style="flex-wrap:wrap;gap:8px">${lists.map(l => `<button class="chip ${l.id === target ? "on" : ""}" data-t="${esc(l.id)}" style="flex:none">${esc(l.title)}</button>`).join("")}<button class="chip ${target === "new" ? "on" : ""}" data-t="new" style="flex:none">${IC.plus}רשימה חדשה${sh.title ? ": " + esc(sh.title) : ""}</button></div></div>
+        <div class="box" style="padding:6px 8px"><div class="items">${its.map((i, k) => { const d = DEPT[i.dept] || DEPT.other; return `<div class="it ${i.on ? "done" : ""}" data-k="${k}" style="--dc:${d.c};box-shadow:none"><button class="ck" aria-label="לבחירה">${IC.check}</button><div class="tx"><span class="nm" style="text-decoration:none">${esc(i.name)}</span><span class="nt">${esc(d.name)}</span></div>${i.qty !== 1 ? `<span class="q">×${i.qty}</span>` : ""}</div>`; }).join("")}</div></div>
+        <button class="btn wide" id="imp" ${n ? "" : "disabled style='opacity:.5'"}>${IC.plus}הוספת ${n} פריטים</button>`;
+      $$("[data-t]", sb).forEach(b => b.onclick = () => { target = b.dataset.t; draw(); });
+      $$(".it", sb).forEach(r => r.onclick = () => { const i = its[+r.dataset.k]; i.on = !i.on; draw(); });
+      $$(".it .nm", sb).forEach(n => n.style.setProperty("--x", "0"));
+      $("#imp", sb).onclick = () => {
+        const pick = its.filter(i => i.on); if (!pick.length) return;
+        let lid = target;
+        if (lid === "new") lid = DB.createList({ title: norm(sh.title) || "קניות", owner: S.user.uid, members: [S.user.uid], memberInfo: { [S.user.uid]: meInfo() }, order: LS.get("order", defOrder()), learn: {}, tok: rnd(20), created: Date.now(), upd: Date.now(), remNext: null });
+        const L = S.lists.find(l => l.id === lid) || {};
+        const now = Date.now();
+        pick.forEach((i, k) => { const c = findCat(i.name); const nm = c && key(c.name) === key(i.name) ? c.name : i.name;
+          DB.addItem(lid, { name: nm, ck: c ? c.name : "", dept: deptOf(nm, L.learn), qty: i.qty || 1, note: "", done: false, arch: false, by: S.user.uid, byName: first(S.user.name), at: now + k, doneBy: "", doneAt: 0 }); });
+        LS.del("share"); closeSheet(true); S.shareOpen = false;
+        toast("נוספו " + pick.length + " פריטים מ-Keep");
+        go("l/" + lid);
+      };
+    };
+    draw();
+  }, { onClose: () => { LS.del("share"); S.shareOpen = false; } });
+}
+
 /* ---------- routing ---------- */
 function go(r) { if (location.hash !== "#/" + r) location.hash = "#/" + r; else route(); }
 function route() {
@@ -835,7 +905,7 @@ function start() {
     S.user = u;
     if (S.unsubLists) { S.unsubLists(); S.unsubLists = null; }
     if (!u) { stopList(); S.lists = []; S.listsReady = false; route(); return; }
-    S.unsubLists = DB.lists(u.uid, ls => { S.lists = ls; S.listsReady = true; drawCards(false); });
+    S.unsubLists = DB.lists(u.uid, ls => { S.lists = ls; S.listsReady = true; drawCards(false); if (LS.get("share", null) && !S.shareOpen) { S.shareOpen = true; setTimeout(importSheet, 450); } });
     if (was !== u.uid) route();
     const j = LS.get("join", null); if (j) doJoin(j);
   });

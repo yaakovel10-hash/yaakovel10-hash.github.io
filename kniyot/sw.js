@@ -1,6 +1,6 @@
 // רשימת קניות: שמירת האפליקציה בטלפון כדי שתיפתח מיד, גם בלי אינטרנט. הנתונים עצמם נשמרים ב-Firebase.
-const CACHE = "kniyot-v1";
-const SHELL = ["./", "./index.html", "./app.js?v=1", "./catalog.js?v=1", "./art.js?v=1", "./manifest.json", "./icon-192.png", "./badge-96.png",
+const CACHE = "kniyot-v2";
+const SHELL = ["./", "./index.html", "./app.js?v=2", "./catalog.js?v=2", "./art.js?v=2", "./manifest.json", "./icon-192.png", "./badge-96.png",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"];
 const CACHEABLE = ["https://www.gstatic.com/firebasejs/", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
