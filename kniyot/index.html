@@ -17,12 +17,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&family=Secular+One&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#F6F3EC;--bg2:#EFEADF;--sf:#FFFFFF;--ink:#1D2721;--ink2:#46524B;--mut:#78847C;--line:rgba(29,39,33,.09);
+  --bg:#F6F3EC;--bg2:#EFEADF;--sf:#FFFFFF;--ink:#1D2721;--ink2:#46524B;--mut:#636F67;--line:rgba(29,39,33,.09);
   --acc:#1E7A4C;--acc2:#2C9C63;--accT:rgba(30,122,76,.11);--warm:#F2B134;--bad:#C8324B;
   --sh-sm:0 1px 2px rgba(29,39,33,.06),0 2px 8px rgba(29,39,33,.05);
   --sh-pop:0 2px 6px rgba(29,39,33,.08),0 18px 44px rgba(29,39,33,.16);
   --r:18px;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
   --hd:"Secular One","Assistant",system-ui,sans-serif;
+  --z-scr:2;--z-raise:3;--z-bar:4;--z-fab:5;--z-shade:20;--z-sheet:21;--z-toast:40;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#101512;--bg2:#161C18;--sf:#1B221E;--ink:#ECF1ED;--ink2:#C3CDC6;--mut:#8D9A92;--line:rgba(236,241,237,.09);
@@ -40,7 +41,7 @@ input,select,textarea{font:inherit;color:inherit}
 .gg{width:22px;height:22px;flex:none}
 .hidden{display:none!important}
 .scr{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
-.scr.on{z-index:2}
+.scr.on{z-index:var(--z-scr)}
 
 /* ---------- buttons ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 22px;border-radius:16px;background:var(--acc);color:#fff;font-weight:700;font-size:17px;box-shadow:0 1px 2px rgba(30,122,76,.25),0 8px 20px rgba(30,122,76,.22);transition:transform var(--m-xs),box-shadow var(--m-s)}
@@ -54,7 +55,7 @@ input,select,textarea{font:inherit;color:inherit}
 
 /* ---------- gate / login ---------- */
 .gate{align-items:center;justify-content:center;padding:calc(28px + var(--safe-t)) 26px calc(28px + var(--safe-b));text-align:center;gap:14px;overflow:auto}
-.gate h1{font-family:var(--hd);font-weight:400;font-size:34px;margin:6px 0 0;letter-spacing:-.2px}
+.gate h1{font-family:var(--hd);font-weight:400;font-size:34px;margin:6px 0 0}
 .gate p{margin:0;color:var(--ink2);line-height:1.55;max-width:340px}
 .hero{position:relative;width:200px;height:150px;margin-bottom:4px}
 .hero .a{position:absolute;width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--sf);box-shadow:var(--sh-pop)}
@@ -86,7 +87,7 @@ input,select,textarea{font:inherit;color:inherit}
 .card .meta .sp{flex:1}
 .mix{display:flex;height:8px;border-radius:5px;overflow:hidden;margin:12px 0 10px;background:var(--bg2);gap:2px}
 .mix i{display:block;height:100%;border-radius:4px}
-.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--safe-b));z-index:5}
+.fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--safe-b));z-index:var(--z-fab)}
 .fab:active{transform:translateX(-50%) scale(1.03,.93)}
 .empty{text-align:center;padding:36px 22px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .empty .art{width:88px;height:88px;border-radius:28px;background:var(--sf);box-shadow:var(--sh-sm);display:grid;place-items:center;margin-bottom:6px}
@@ -96,7 +97,7 @@ input,select,textarea{font:inherit;color:inherit}
 
 /* ---------- list ---------- */
 .prog{height:4px;border-radius:3px;background:var(--bg2);margin:0 16px 6px;overflow:hidden}
-.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),var(--acc));border-radius:3px;transition:width var(--m-l)}
+.prog i{display:block;height:100%;width:100%;background:var(--acc);border-radius:3px;transform-origin:right;transform:scaleX(0);transition:transform var(--m-l)}
 .sub{display:flex;gap:8px;align-items:center;padding:0 18px 8px;color:var(--mut);font-size:14px}
 .sub .sp{flex:1}
 .sugs{display:flex;gap:8px;overflow-x:auto;padding:2px 14px 10px;scrollbar-width:none}
@@ -119,7 +120,7 @@ input,select,textarea{font:inherit;color:inherit}
 .it .ck .ic{width:18px;height:18px;stroke-width:2.6;color:#fff;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset var(--m-m)}
 .it.done .ck{background:var(--dc);border-color:var(--dc)}
 .it.done .ck .ic{stroke-dashoffset:0}
-.it .tx{flex:1;min-width:0;text-align:start;display:flex;flex-direction:column;gap:1px;padding:2px 0}
+.it .tx{flex:1;min-width:0;text-align:start;align-self:stretch;justify-content:center;display:flex;flex-direction:column;gap:1px;padding:2px 0}
 .it .nm{font-weight:700;font-size:17px;line-height:1.25;position:relative;align-self:flex-start;max-width:100%;overflow-wrap:anywhere}
 .it .nm::after{content:"";position:absolute;inset-inline:0;top:52%;height:2px;background:var(--mut);border-radius:2px;transform:scaleX(0);transform-origin:right;transition:transform var(--m-m)}
 .it.done .nm{color:var(--mut)}
@@ -134,7 +135,7 @@ input,select,textarea{font:inherit;color:inherit}
 .donebox .it{opacity:.72;box-shadow:none;background:color-mix(in srgb,var(--sf) 70%,var(--bg))}
 
 /* add bar */
-.addbar{position:fixed;inset-inline:0;bottom:0;padding:10px 12px calc(10px + var(--safe-b));background:linear-gradient(to top,var(--bg) 70%,transparent);z-index:4}
+.addbar{position:fixed;inset-inline:0;bottom:0;padding:10px 12px calc(10px + var(--safe-b));background:linear-gradient(to top,var(--bg) 70%,transparent);z-index:var(--z-bar)}
 .addin{display:flex;align-items:center;gap:8px;background:var(--sf);border-radius:20px;padding:6px 6px 6px 6px;box-shadow:var(--sh-pop);border:1px solid var(--line)}
 .addin:focus-within{box-shadow:var(--sh-pop),0 0 0 2px var(--acc)}
 .addin input{flex:1;border:0;background:transparent;outline:none;font-size:17px;padding:10px 10px;min-width:0}
@@ -149,8 +150,8 @@ input,select,textarea{font:inherit;color:inherit}
 .ac small{color:var(--mut);font-weight:500;margin-inline-start:auto;font-size:13px}
 
 /* ---------- sheets ---------- */
-.shade{position:fixed;inset:0;background:rgba(10,16,12,.36);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:20;animation:fadeIn var(--m-m) var(--m-out) both}
-.sheet{position:fixed;inset-inline:0;bottom:0;max-height:92dvh;display:flex;flex-direction:column;background:var(--bg);border-radius:26px 26px 0 0;z-index:21;box-shadow:var(--sh-pop);animation:rsUp var(--m-l) both;padding-bottom:var(--safe-b)}
+.shade{position:fixed;inset:0;background:rgba(10,16,12,.36);z-index:var(--z-shade);animation:fadeIn var(--m-m) var(--m-out) both}
+.sheet{position:fixed;inset-inline:0;bottom:0;max-height:92dvh;display:flex;flex-direction:column;background:var(--bg);border-radius:26px 26px 0 0;box-shadow:var(--sh-pop);animation:rsUp var(--m-l) both;padding-bottom:var(--safe-b);z-index:var(--z-sheet)}
 .sheet.out{animation:rsDown var(--m-m) var(--m-in) both}
 .shade.out{animation:fadeOut var(--m-m) var(--m-in) both}
 .sheet .grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:9px auto 2px;flex:none}
@@ -184,7 +185,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:none}
 .smap{list-style:none;margin:0;padding:0;position:relative;display:flex;flex-direction:column;gap:6px}
 .smap::before{content:"";position:absolute;inset-inline-start:27px;top:20px;bottom:20px;width:2px;background:repeating-linear-gradient(to bottom,var(--acc) 0 6px,transparent 6px 11px);opacity:.45}
 .smap li{position:relative;display:flex;align-items:center;gap:10px;background:var(--sf);border-radius:14px;padding:6px 6px 6px 8px;box-shadow:var(--sh-sm);border:1px solid var(--line);touch-action:none;user-select:none;-webkit-user-select:none}
-.smap li.drag{z-index:3;box-shadow:var(--sh-pop);transition:none}
+.smap li.drag{z-index:var(--z-raise);box-shadow:var(--sh-pop);transition:none}
 .smap .art{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--dc) 14%,var(--sf));flex:none;position:relative}
 .smap .art svg{width:30px;height:30px}
 .smap .no{position:absolute;top:-5px;inset-inline-end:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--dc);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;padding:0 4px}
@@ -272,7 +273,7 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:none}
 .mem .tx{flex:1}
 .mem small{color:var(--mut);display:block;font-size:12.5px}
 
-.toast{position:fixed;inset-inline:16px;bottom:calc(96px + var(--safe-b));z-index:40;background:var(--ink);color:var(--bg);padding:13px 16px;border-radius:16px;font-weight:600;box-shadow:var(--sh-pop);animation:mLand var(--m-m) both;display:flex;align-items:center;gap:10px}
+.toast{position:fixed;inset-inline:16px;bottom:calc(96px + var(--safe-b));z-index:var(--z-toast);background:var(--ink);color:var(--bg);padding:13px 16px;border-radius:16px;font-weight:600;box-shadow:var(--sh-pop);animation:mLand var(--m-m) both;display:flex;align-items:center;gap:10px}
 .toast button{color:var(--acc2);font-weight:800;margin-inline-start:auto}
 .toast.out{animation:fadeOut var(--m-s) var(--m-in) both}
 .spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--accT);border-top-color:var(--acc);animation:spin 800ms var(--m-ease) infinite}
@@ -290,6 +291,8 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:none}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes fadeOut{from{opacity:1}to{opacity:0}}
 @keyframes spin{to{transform:rotate(360deg)}}
+.hero .a{will-change:auto}
+html.hid .hero .a{animation-play-state:paused}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(var(--r0,0deg))}50%{transform:translateY(-7px) rotate(calc(var(--r0,0deg) + 1.2deg))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}
 </style>
@@ -300,8 +303,8 @@ select.inp{appearance:none;-webkit-appearance:none;background-image:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
-<script src="catalog.js?v=2"></script>
-<script src="art.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="catalog.js?v=3"></script>
+<script src="art.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

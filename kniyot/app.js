@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "2";
+const VERSION = "3";
 
 const { DEPTS, CHAINS, ITEMS, KW } = KCAT;
 const ART = KART, IC = KIC;
@@ -220,7 +220,9 @@ function toast(msg, act, fn) {
   document.body.append(t); clearTimeout(toastT);
   toastT = setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 220); }, act ? 5200 : 2800);
 }
+function syncSw(r) { $$(".sw", r).forEach(b => b.setAttribute("aria-checked", b.classList.contains("on"))); $$(".chip[data-c],.chip[data-t]", r).forEach(b => b.setAttribute("aria-pressed", b.classList.contains("on"))); }
 function sheet(title, build, opt = {}) {
+  const opener = document.activeElement;
   closeSheet(true);
   const shade = el('<div class="shade"></div>');
   const sh = el(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grab"></div><div class="sh"><h2>${esc(title)}</h2>${opt.head || ""}<button class="ibtn x" aria-label="סגירה">${IC.close}</button></div><div class="sb"></div></div>`);
@@ -229,6 +231,16 @@ function sheet(title, build, opt = {}) {
   document.body.append(shade, sh);
   const sb = sh.querySelector(".sb");
   build(sb, sh);
+  syncSw(sh); new MutationObserver(() => syncSw(sh)).observe(sh, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
+  S.opener = opener;
+  setTimeout(() => { if (!sh.contains(document.activeElement)) (sh.querySelector(".sb input:not([type=hidden]),.sb select") && opt.focusInput ? sh.querySelector(".sb input,.sb select") : sh.querySelector(".x")).focus({ preventScroll: true }); }, 60);
+  sh.addEventListener("keydown", e => {
+    if (e.key !== "Tab") return;
+    const f = $$('button:not([disabled]),input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])', sh).filter(x => x.offsetParent !== null);
+    if (!f.length) return; const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  });
   // drag down to close
   let y0 = null, dy = 0;
   sh.querySelector(".grab").parentNode.addEventListener("touchstart", e => { if (e.target.closest(".sb") && sb.scrollTop > 0) return; if (e.target.closest("input,select,textarea,.smap")) return; y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
@@ -240,9 +252,12 @@ function sheet(title, build, opt = {}) {
 function closeSheet(now) {
   const sh = $(".sheet"), sd = $(".shade"); if (!sh) return;
   const f = S.sheetClose; S.sheetClose = null; if (f) f();
-  if (now) { sh.remove(); sd && sd.remove(); return; }
+  const back = S.opener; S.opener = null;
+  const rowId = back && back.closest && back.closest("[data-id]") ? back.closest("[data-id]").dataset.id : null, backId = back && back.id;
+  const restore = () => { let t = back; if (!t || !t.isConnected) t = (rowId && $(`.it[data-id="${CSS.escape(rowId)}"] .tx`)) || (backId && document.getElementById(backId)) || null; if (t) try { t.focus({ preventScroll: true }); } catch (_) {} };
+  if (now) { sh.remove(); sd && sd.remove(); restore(); return; }
   sh.style.transform = ""; sh.classList.add("out"); sd && sd.classList.add("out");
-  setTimeout(() => { sh.remove(); sd && sd.remove(); }, 300);
+  setTimeout(() => { sh.remove(); sd && sd.remove(); restore(); }, 300);
 }
 addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
 
@@ -258,7 +273,7 @@ function renderGate() {
     <p>הרשימה משותפת לכל מי שתשלחו לו קישור, ומתעדכנת אצל כולם באותו רגע. כדי להיכנס צריך להוסיף אותה למסך הבית.</p>
     ${pend ? `<p class="box" style="color:var(--ink)"><b>קיבלתם הזמנה לרשימה.</b> אחרי ההוספה למסך הבית והכניסה, היא תיפתח לבד.${ios ? " באייפון: לפני ההוספה העתיקו את הקישור, ואחר כך הדביקו אותו ב'הצטרפות לרשימה'." : ""}</p>` : ""}
     <button class="btn wide hidden" id="instBtn" style="max-width:360px">${IC.install}הוספה למסך הבית</button>
-    <div class="tabs" role="tablist"><button data-t="a" class="${ios ? "" : "on"}">אנדרואיד</button><button data-t="i" class="${ios ? "on" : ""}">אייפון</button></div>
+    <div class="tabs"><button data-t="a" class="${ios ? "" : "on"}">אנדרואיד</button><button data-t="i" class="${ios ? "on" : ""}">אייפון</button></div>
     <ol class="steps" id="stp"></ol>
     <p id="instDone" class="hidden" style="color:var(--acc);font-weight:700">נוסף. עכשיו פותחים את "קניות" מהאייקון במסך הבית.</p>
     ${pend && ios ? `<button class="btn sec" id="cpy">${IC.link}העתקת הקישור</button>` : ""}
@@ -267,7 +282,7 @@ function renderGate() {
     a: [["פותחים את התפריט", "שלוש הנקודות ⋮ למעלה בכרום"], ["בוחרים", '"הוספה למסך הבית" או "התקנת אפליקציה"'], ["מאשרים", 'ופותחים את "קניות" מהאייקון']],
     i: [["פותחים ב-Safari", "את הקישור הזה"], ["לוחצים על שיתוף", "הריבוע עם החץ למעלה"], ["בוחרים", '"הוספה למסך הבית" ואז "הוסף"']]
   };
-  const show = t => { $("#stp", s).innerHTML = steps[t].map((x, i) => `<li><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join(""); $$(".tabs button", s).forEach(b => b.classList.toggle("on", b.dataset.t === t)); $$("#stp li", s).forEach((li, i) => li.style.animation = `mLand var(--m-m) ${i * 40}ms both`); };
+  const show = t => { $("#stp", s).innerHTML = steps[t].map((x, i) => `<li><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join(""); $$(".tabs button", s).forEach(b => { b.classList.toggle("on", b.dataset.t === t); b.setAttribute("aria-pressed", b.dataset.t === t); }); $$("#stp li", s).forEach((li, i) => li.style.animation = `mLand var(--m-m) ${i * 40}ms both`); };
   show(ios ? "i" : "a");
   $$(".tabs button", s).forEach(b => b.onclick = () => show(b.dataset.t));
   if (installEvt) $("#instBtn", s).classList.remove("hidden");
@@ -286,7 +301,7 @@ function loginErr(e) {
 }
 function renderLogin() {
   const s = screen(`<div class="body gate">${hero()}<h1>רשימת קניות</h1><p>נכנסים עם חשבון Google, ואז אפשר ליצור רשימות או להצטרף לרשימה שקיבלתם.</p>
-    <button class="btn wide" id="gl" style="max-width:340px;background:var(--sf);color:var(--ink);border:1px solid var(--line);box-shadow:var(--sh-pop)">${IC.google}כניסה עם Google</button><div class="err" id="lErr">${esc(loginErrMsg)}</div></div>`);
+    <button class="btn wide" id="gl" style="max-width:340px;background:var(--sf);color:var(--ink);border:1px solid var(--line);box-shadow:var(--sh-pop)">${IC.google}כניסה עם Google</button><div class="err" id="lErr" aria-live="polite">${esc(loginErrMsg)}</div></div>`);
   $("#gl", s).onclick = async () => { $("#lErr").textContent = ""; try { await DB.login(); } catch (e) { loginErr(e); } };
 }
 
@@ -304,7 +319,7 @@ function renderHome() {
 }
 function drawCards(anim) {
   const c = $("#cards"); if (!c) return;
-  if (!S.listsReady) { c.innerHTML = `<div class="empty"><div class="spin"></div></div>`; return; }
+  if (!S.listsReady) { c.innerHTML = `<div class="empty" role="status" aria-label="טוען"><div class="spin"></div></div>`; return; }
   const L = S.lists.slice().sort((a, b) => (b.upd || b.created || 0) - (a.upd || a.created || 0));
   if (!L.length) {
     c.innerHTML = `<div class="empty"><div class="art">${deptArt("other")}</div><h3>עוד אין רשימות</h3><p>רשימה חדשה נפתחת בכפתור למטה. קיבלתם קישור מחבר? לוחצים על סמל הקישור למעלה.</p></div>`;
@@ -340,7 +355,7 @@ function newListSheet() {
 function joinSheet() {
   sheet("הצטרפות לרשימה", sb => {
     sb.innerHTML = `<p class="txt" style="margin:0;color:var(--mut)">מדביקים כאן את הקישור שקיבלתם, ונכנסים לרשימה.</p>
-      <input class="inp" id="jl" placeholder="הדבקת הקישור" dir="ltr" autocomplete="off"><div class="err" id="jErr"></div><button class="btn wide" id="jg">${IC.users}הצטרפות</button>`;
+      <input class="inp" id="jl" placeholder="הדבקת הקישור" aria-label="הקישור לרשימה" aria-describedby="jErr" dir="ltr" autocomplete="off"><div class="err" id="jErr" aria-live="polite"></div><button class="btn wide" id="jg">${IC.users}הצטרפות</button>`;
     $("#jg", sb).onclick = () => { const m = /j=([a-z0-9]{8,40})/i.exec($("#jl", sb).value) || /^([a-z0-9]{12,40})$/i.exec($("#jl", sb).value.trim()); if (!m) { $("#jErr", sb).textContent = "זה לא נראה כמו קישור לרשימה"; return; } closeSheet(true); doJoin(m[1]); };
   });
 }
@@ -353,7 +368,7 @@ async function doJoin(tok) {
 function profileSheet() {
   sheet("החשבון שלי", sb => {
     sb.innerHTML = `<div class="box"><div class="mem">${avatar(meInfo())}<div class="tx"><b>${esc(S.user.name)}</b><small dir="ltr" style="text-align:right">${esc(S.user.email)}</small></div></div></div>
-      <div class="box"><h3>${IC.bell}התראות</h3><div class="tog"><div class="tx"><p>תזכורות קניות לטלפון הזה, גם כשהאפליקציה סגורה.</p></div><button class="sw ${LS.get("push", 0) ? "on" : ""}" id="pp" aria-label="התראות"></button></div></div>
+      <div class="box"><h3>${IC.bell}התראות</h3><div class="tog"><div class="tx"><p>תזכורות קניות לטלפון הזה, גם כשהאפליקציה סגורה.</p></div><button class="sw ${LS.get("push", 0) ? "on" : ""}" role="switch" id="pp" aria-label="התראות"></button></div></div>
       <button class="btn danger" id="lo">${IC.out}יציאה מהחשבון</button><p style="text-align:center;color:var(--mut);font-size:12px;margin:0">גרסה ${VERSION}</p>`;
     $("#lo", sb).onclick = () => { closeSheet(true); DB.logout(); };
     $("#pp", sb).onclick = async e => { const b = e.currentTarget; if (b.classList.contains("on")) { LS.del("push"); b.classList.remove("on"); toast("ההתראות כובו בטלפון הזה"); return; } if (await enablePush()) b.classList.add("on"); };
@@ -366,7 +381,7 @@ function renderList(id) {
   stopList(); S.lid = id; S.first = true; LS.set("last", id);
   const s = screen(`<div class="top"><button class="ibtn" id="bk" aria-label="חזרה">${IC.back}</button><button class="ttl" id="tt" style="text-align:start"> </button>
       <button class="ibtn" id="bp" aria-label="כמה זה יעלה">${IC.dollar}</button><button class="ibtn" id="bm" aria-label="עוד">${IC.more}</button></div>
-    <div class="prog"><i id="pg" style="width:0"></i></div><div class="sub" id="sub"></div><div class="sugs hidden" id="sugs"></div>
+    <div class="prog" role="progressbar" aria-label="כמה נקנה" aria-valuemin="0" aria-valuemax="100" id="pgw"><i id="pg"></i></div><div class="sub" id="sub"></div><div class="sugs hidden" id="sugs"></div>
     <div class="body" id="lb" style="padding-bottom:calc(120px + var(--safe-b))"></div>
     <div class="addbar"><div class="ac hidden" id="ac"></div><div class="addin"><input id="ai" placeholder="מה צריך לקנות?" autocomplete="off" enterkeyhint="done" aria-label="הוספת פריט"><button class="go" id="ag" aria-label="הוספה">${IC.plus}</button></div></div>`);
   $("#bk", s).onclick = () => go("");
@@ -401,8 +416,8 @@ function itemRow(i) {
   const d = DEPT[i.dept] || DEPT.other, who = (S.list && S.list.memberInfo || {})[i.by] || { n: i.byName };
   const multi = S.list && (S.list.members || []).length > 1;
   return `<div class="it ${i.done ? "done" : ""}" data-id="${esc(i.id)}" style="--dc:${d.c}">
-    <button class="ck" aria-label="${i.done ? "סימון כלא נקנה" : "סימון כנקנה"}">${IC.check}</button>
-    <div class="tx"><span class="nm">${esc(i.name)}</span>${i.note ? `<span class="nt">${esc(i.note)}</span>` : ""}</div>
+    <button class="ck" aria-pressed="${i.done ? "true" : "false"}" aria-label="${esc(i.name)}: ${i.done ? "נקנה" : "לסמן כנקנה"}">${IC.check}</button>
+    <button class="tx" aria-label="עריכת ${esc(i.name)}"><span class="nm">${esc(i.name)}</span>${i.note ? `<span class="nt">${esc(i.note)}</span>` : ""}</button>
     ${i.qty && i.qty !== 1 ? `<span class="q">×${esc(i.qty)}</span>` : ""}${multi ? avatar(who, "by") : ""}</div>`;
 }
 function drawItems() {
@@ -411,7 +426,7 @@ function drawItems() {
   const its = S.items, todo = its.filter(i => !i.done), done = its.filter(i => i.done);
   const order = orderOf(S.list);
   const tot = its.length;
-  $("#pg").style.width = tot ? Math.round(done.length / tot * 100) + "%" : "0";
+  $("#pg").style.transform = "scaleX(" + (tot ? done.length / tot : 0) + ")";
   const mem = (S.list.members || []).length;
   $("#sub").innerHTML = tot ? `<span>${todo.length ? `נשארו <b>${todo.length}</b> מתוך ${tot}` : "הכול נקנה"}</span><span class="sp"></span>${mem > 1 ? `<span class="avs">${(S.list.members || []).slice(0, 5).map(u => avatar((S.list.memberInfo || {})[u])).join("")}</span>` : `<button class="chip" id="shr" style="padding:5px 10px">${IC.share}שיתוף</button>`}` : "";
   const sh = $("#shr"); if (sh) sh.onclick = () => shareList();
@@ -434,8 +449,9 @@ function drawItems() {
   lb.innerHTML = html;
   const c = $("#clr"); if (c) c.onclick = clearDone;
   // FLIP: things that moved glide to their new place, new things land
-  $$(".it[data-id]", lb).forEach((n, k) => {
-    const id = n.dataset.id, top = n.getBoundingClientRect().top;
+  const nodes = $$(".it[data-id]", lb), tops = nodes.map(n => n.getBoundingClientRect().top);
+  nodes.forEach((n, k) => {
+    const id = n.dataset.id, top = tops[k];
     if (id in before) { const dy = before[id] - top; if (Math.abs(dy) > 2) wa(n, [{ transform: `translateY(${dy}px) rotate(${dy > 0 ? -.4 : .4}deg)` }, { transform: "none" }], { duration: 460 }); }
     else if (!S.first) wa(n, [{ opacity: 0, transform: "translateY(14px) scale(.96)" }, { opacity: 1, transform: "translateY(-2px)", offset: .7 }, { opacity: 1, transform: "none" }], { duration: 300 });
     else n.style.animation = `mLand var(--m-m) ${Math.min(k, 12) * 30}ms both`;
@@ -597,7 +613,7 @@ function settingsSheet() {
     const isOwner = l.owner === S.user.uid;
     sb.innerHTML = `<div class="fld"><label for="sn">שם הרשימה</label><input class="inp" id="sn" value="${esc(l.title)}" maxlength="40" autocomplete="off"></div>
       <div class="box"><h3>${IC.store}מפת הסופר</h3><p style="margin-bottom:12px">הסדר כאן הוא הסדר ברשימה: מחלקות שקרובות זו לזו בסופר יופיעו אחת אחרי השנייה. גוררים מהידית, או קובעים מה ליד מה.</p>
-        <div class="near" style="margin-bottom:12px"><select class="inp" id="na">${DEPTS.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select><span>ליד</span><select class="inp" id="nb">${DEPTS.map((d, k) => `<option value="${d.id}" ${k === 4 ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><button class="btn sec" id="ng" style="min-height:48px">קביעה</button></div>
+        <div class="near" style="margin-bottom:12px"><select class="inp" id="na" aria-label="מחלקה">${DEPTS.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select><span>ליד</span><select class="inp" id="nb" aria-label="נמצאת ליד המחלקה">${DEPTS.map((d, k) => `<option value="${d.id}" ${k === 4 ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select><button class="btn sec" id="ng" style="min-height:48px">קביעה</button></div>
         <ul class="smap" id="sm"></ul></div>
       <div class="box"><h3>${IC.dollar}רשתות להשוואת מחירים</h3><div class="row" style="flex-wrap:wrap;gap:8px" id="chs">${CHAINS.map(c => `<button class="chip ${chains.includes(c.id) ? "on" : ""}" data-c="${c.id}" style="flex:none">${esc(c.name)}</button>`).join("")}</div></div>
       <div class="box"><h3>${IC.users}חברים ברשימה</h3>${(l.members || []).map(u => { const m = (l.memberInfo || {})[u] || {}; return `<div class="mem">${avatar(m)}<div class="tx"><b>${esc(m.n || "")}</b><small>${u === l.owner ? "יצר/ה את הרשימה" : "חבר/ה"}${u === S.user.uid ? " · זה אני" : ""}</small></div></div>`; }).join("")}
@@ -655,7 +671,7 @@ function pricesSheet() {
       const its = S.items.slice();
       const shown = (S.list.chains && S.list.chains.length ? S.list.chains : CHAINS.map(c => c.id)).filter(c => CHAIN[c]);
       if (!its.length) { sb.innerHTML = `<div class="empty"><div class="art">${deptArt("other")}</div><h3>הרשימה ריקה</h3><p>כשיהיו פריטים ברשימה, כאן תראו כמה הם עולים בכל רשת.</p></div>`; return; }
-      if (!pd || !pd.p) { sb.innerHTML = `<div class="empty"><div class="spin"></div><h3>המחירים עוד לא הגיעו</h3><p>השרת מעדכן מחירים מכל הרשתות פעם בשעה. אם זה נמשך, צריך להשלים את ההגדרה בשרת.</p></div>`; return; }
+      if (!pd || !pd.p) { sb.innerHTML = `<div class="empty" role="status"><div class="spin"></div><h3>המחירים עוד לא הגיעו</h3><p>השרת מעדכן מחירים מכל הרשתות פעם בשעה. אם זה נמשך, צריך להשלים את ההגדרה בשרת.</p></div>`; return; }
       const ck = i => i.ck || (findCat(i.name) || {}).name || "";
       const live = shown.filter(c => Object.values(pd.p).some(r => r && c in r));
       const priced = its.filter(i => { const r = pd.p[ck(i)]; return r && live.every(c => c in r); });
@@ -669,7 +685,7 @@ function pricesSheet() {
       const max = Math.max(...rows.map(r => r.common), 1), min = rows.length ? rows[0].common : 0;
       const off = shown.filter(c => !live.includes(c));
       sb.innerHTML = `<div class="sub" style="padding:0 4px">${IC.clock}<span>עודכן ${ago(pd.at || Date.now())} · ${its.length} פריטים ברשימה</span></div>
-        ${rows.length ? `<div class="pr">${rows.map((r, k) => { const ch = CHAIN[r.c], inf = (pd.chains || {})[r.c] || {}; return `<div class="prc ${k === 0 ? "best" : ""}" data-c="${r.c}" style="--cc:${ch.c}"><button><span class="rk">${k + 1}</span><span class="cn"><b>${esc(ch.name)}${k === 0 ? '<span class="badge">הכי משתלם</span>' : ""}${inf.ok === false ? '<span class="badge w">מחירים מלפני ' + esc(ago(inf.at || 0).replace("לפני ", "")) + "</span>" : ""}</b><small>${k ? "+" + money(r.common - min) + " לעומת הזולה" : priced.length + " פריטים בהשוואה"}${r.miss ? " · חסר מחיר ל-" + r.miss : ""}</small><div class="bar"><i style="width:${Math.max(6, r.common / max * 100)}%"></i></div></span><span class="tot">${money(r.tot)}</span></button><div class="pd hidden"></div></div>`; }).join("")}</div>` : ""}
+        ${rows.length ? `<div class="pr">${rows.map((r, k) => { const ch = CHAIN[r.c], inf = (pd.chains || {})[r.c] || {}; return `<div class="prc ${k === 0 ? "best" : ""}" data-c="${r.c}" style="--cc:${ch.c}"><button aria-expanded="false"><span class="rk">${k + 1}</span><span class="cn"><b>${esc(ch.name)}${k === 0 ? '<span class="badge">הכי משתלם</span>' : ""}${inf.ok === false ? '<span class="badge w">מחירים מלפני ' + esc(ago(inf.at || 0).replace("לפני ", "")) + "</span>" : ""}</b><small>${k ? "+" + money(r.common - min) + " לעומת הזולה" : priced.length + " פריטים בהשוואה"}${r.miss ? " · חסר מחיר ל-" + r.miss : ""}</small><div class="bar"><i style="width:${Math.max(6, r.common / max * 100)}%"></i></div></span><span class="tot">${money(r.tot)}</span></button><div class="pd hidden"></div></div>`; }).join("")}</div>` : ""}
         ${unknown.length ? `<div class="box"><h3>${IC.spark}בלי מחיר</h3><p>${unknown.map(i => esc(i.name)).join(", ")}. אלה שמות שלא זוהו כמוצר מוכר, אז אין להם מחיר להשוואה.</p></div>` : ""}
         ${off.length ? `<div class="box"><p>עוד אין מחירים מ: ${off.map(c => esc(CHAIN[c].name)).join(", ")}.</p></div>` : ""}
         <p class="txt" style="margin:0;color:var(--mut);font-size:13px;line-height:1.5">מחירי מדף מקובצי המחירים שכל רשת מפרסמת לפי חוק (אותו מקור שבו משתמש פרייסז), מסניף אחד בכל רשת, בלי מבצעים. הדירוג לפי הפריטים שיש להם מחיר בכל הרשתות. מוצר בלי מותג מתומחר לפי המוצר הנפוץ בכל הרשתות.</p>
@@ -677,7 +693,8 @@ function pricesSheet() {
       $$(".prc .bar i", sb).forEach((b, k) => wa(b, [{ transform: "scaleX(0.05)" }, { transform: "scaleX(1.04)", offset: .7 }, { transform: "none" }], { duration: 460, delay: 120 + k * 40 }));
       $$(".prc > button", sb).forEach(b => b.onclick = () => {
         const card = b.parentNode, c = card.dataset.c, pd2 = card.querySelector(".pd");
-        if (!pd2.classList.contains("hidden")) { pd2.classList.add("hidden"); return; }
+        if (!pd2.classList.contains("hidden")) { pd2.classList.add("hidden"); b.setAttribute("aria-expanded", "false"); return; }
+        b.setAttribute("aria-expanded", "true");
         pd2.innerHTML = its.map(i => {
           const r = pd.p[ck(i)], q = +i.qty || 1; if (!r || !(c in r)) return `<div><span>${esc(i.name)}</span><span style="color:var(--mut)">אין מחיר</span></div>`;
           const best = Math.min(...live.filter(x => x in r).map(x => r[x])), diff = r[c] - best;
@@ -696,7 +713,7 @@ function pricesSheet() {
 async function statsSheet() {
   let scope = "list", mOff = 0, all = null;
   const sh = sheet("סיכום חודשי", async sb => {
-    sb.innerHTML = `<div class="empty"><div class="spin"></div></div>`;
+    sb.innerHTML = `<div class="empty" role="status" aria-label="טוען"><div class="spin"></div></div>`;
     const load = async () => {
       if (scope === "list") return S.hist = await DB.allItems(S.lid);
       if (!all) { const r = await Promise.all(S.lists.map(l => DB.allItems(l.id).then(a => a.map(x => Object.assign(x, { _l: l })) ))); all = r.flat(); }
@@ -751,7 +768,7 @@ async function statsSheet() {
         $$(".cols i", sb).forEach((b, k) => wa(b, [{ transform: "scaleY(.04)" }, { transform: "scaleY(1.06)", offset: .7 }, { transform: "none" }], { duration: 460, delay: 120 + k * 30 }));
         $$(".donut circle", sb).forEach((c, k) => { const a = c.getAttribute("stroke-dasharray"); wa(c, [{ strokeDasharray: `0 ${C}` }, { strokeDasharray: a }], { duration: 460, delay: 100 + k * 50, fill: "backwards" }); });
       }
-      $$(".seg button", sb).forEach(b => b.onclick = () => { scope = b.dataset.s; sb.innerHTML = `<div class="empty"><div class="spin"></div></div>`; draw(); });
+      $$(".seg button", sb).forEach(b => b.onclick = () => { scope = b.dataset.s; sb.innerHTML = `<div class="empty" role="status" aria-label="טוען"><div class="spin"></div></div>`; draw(); });
       $("#mp", sb).onclick = () => { mOff--; draw(); };
       const mn = $("#mn", sb); if (mOff < 0) mn.onclick = () => { mOff++; draw(); };
     };
@@ -773,14 +790,14 @@ function remSheet() {
       $$("[data-r]", sb).forEach(b => b.onclick = () => { DB.delRem(S.lid, b.dataset.r); setTimeout(syncRemNext, 300); });
     };
     const perm = "Notification" in window ? Notification.permission : "unsupported";
-    sb.innerHTML = `<div class="box"><h3>${IC.bell}התראות בטלפון הזה</h3><div class="tog"><div class="tx"><p id="ps">${LS.get("push", 0) && perm === "granted" ? "פועלות. תזכורות יגיעו גם כשהאפליקציה סגורה." : perm === "denied" ? "ההתראות חסומות בהגדרות הטלפון. צריך לאפשר אותן לאפליקציה." : "כדי לקבל תזכורות, מפעילים כאן."}</p></div><button class="sw ${LS.get("push", 0) && perm === "granted" ? "on" : ""}" id="pp" aria-label="התראות"></button></div></div>
+    sb.innerHTML = `<div class="box"><h3>${IC.bell}התראות בטלפון הזה</h3><div class="tog"><div class="tx"><p id="ps">${LS.get("push", 0) && perm === "granted" ? "פועלות. תזכורות יגיעו גם כשהאפליקציה סגורה." : perm === "denied" ? "ההתראות חסומות בהגדרות הטלפון. צריך לאפשר אותן לאפליקציה." : "כדי לקבל תזכורות, מפעילים כאן."}</p></div><button class="sw ${LS.get("push", 0) && perm === "granted" ? "on" : ""}" role="switch" id="pp" aria-label="התראות"></button></div></div>
       <div class="box"><h3>${IC.clock}התזכורות של הרשימה</h3><div id="rl"></div></div>
       <div class="box"><h3>${IC.plus}תזכורת חדשה</h3><div style="display:flex;flex-direction:column;gap:10px">
         <input class="inp" id="rt" value="לעשות קניות" maxlength="60" aria-label="נוסח התזכורת">
         <input class="inp" id="rw" type="datetime-local" value="${local(def)}" aria-label="מתי">
         <div class="seg" id="rr"><button data-r="">פעם אחת</button><button data-r="d">כל יום</button><button data-r="w" class="on">כל שבוע</button></div>
         <button class="btn wide" id="ra">${IC.bell}הוספת תזכורת</button></div></div>
-      <div class="box"><h3>${IC.spark}הצעות חכמות</h3><div class="tog"><div class="tx"><p>מה שקונים באופן קבוע ועבר זמנו, יופיע למעלה ברשימה בתור "אולי חסר".</p></div><button class="sw ${LS.get("smart", 1) ? "on" : ""}" id="sm2" aria-label="הצעות חכמות"></button></div></div>`;
+      <div class="box"><h3>${IC.spark}הצעות חכמות</h3><div class="tog"><div class="tx"><p>מה שקונים באופן קבוע ועבר זמנו, יופיע למעלה ברשימה בתור "אולי חסר".</p></div><button class="sw ${LS.get("smart", 1) ? "on" : ""}" role="switch" id="sm2" aria-label="הצעות חכמות"></button></div></div>`;
     draw();
     S.remDraw = draw;
     $$("#rr button", sb).forEach(b => b.onclick = () => { rep = b.dataset.r; $$("#rr button", sb).forEach(x => x.classList.toggle("on", x === b)); });
@@ -896,6 +913,7 @@ function route() {
 addEventListener("hashchange", () => { const m = /[#&]j=([a-z0-9]{8,40})/i.exec(location.hash); if (m) { LS.set("join", m[1]); history.replaceState(null, "", location.pathname + location.search + "#/"); if (S.user) doJoin(m[1]); return; } route(); });
 
 /* ---------- start ---------- */
+document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("hid", document.hidden));
 function start() {
   if (!isStandalone()) { renderGate(); return; }
   DB.init();
