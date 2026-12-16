@@ -9,7 +9,7 @@
   "dir": "rtl",
   "lang": "he",
   "background_color": "#F6F3EC",
-  "theme_color": "#1E7A4C",
+  "theme_color": "#F6F3EC",
   "icons": [
     {
       "src": "icon-192.png",
@@ -41,6 +41,12 @@
       "title": "title",
       "text": "text",
       "url": "url"
+    }
+  },
+  "user_preferences": {
+    "color_scheme_dark": {
+      "theme_color": "#101512",
+      "background_color": "#101512"
     }
   }
 }
