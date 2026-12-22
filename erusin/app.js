@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "5";
+const VERSION = "6";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -61,7 +61,7 @@ const IC = {
   out: ic('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>'),
   google: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.6z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.2 13.6a6 6 0 0 1 0-3.8V7.1H2.7a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.6l3-3A10 10 0 0 0 2.7 7.1l3.5 2.7C7 7.6 9.3 5.9 12 5.9z"/></svg>'
 };
-const RINGS = (cls = "rings") => `<svg class="${cls}" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#E8365C" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6C9D6" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg>`;
+const RINGS = (cls = "rings") => `<svg class="${cls}" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg>`;
 
 /* ---------- data: Firebase ---------- */
 const onErr = e => { console.warn(e); if (e && e.code === "permission-denied") toast("אין הרשאה. ייתכן שההגדרה בשרת עוד לא הושלמה."); };
@@ -239,7 +239,7 @@ function renderGate() {
     ${pend ? `<p class="box"><b>קיבלת הזמנה.</b> אחרי ההוספה למסך הבית והכניסה, הרשימה המשותפת תיפתח לבד.${ios ? " באייפון: העתיקו קודם את הקישור, ואחרי הכניסה הדביקו אותו בהגדרות." : ""}</p>` : ""}
     <button class="btn sec wide hidden" id="instBtn" style="max-width:360px">${IC.install}הוספה למסך הבית</button>
     <ol class="steps">${(ios ? [["פותחים ב-Safari", "את הקישור הזה"], ["לוחצים על שיתוף", "הריבוע עם החץ למעלה"], ["בוחרים", '"הוספה למסך הבית" ואז "הוסף"']] : [["פותחים את התפריט", "שלוש הנקודות ⋮ למעלה ב-Chrome"], ["בוחרים", '"הוספה למסך הבית" או "התקנת אפליקציה"'], ["מאשרים", 'ופותחים את "חתונה" מהאייקון']]).map((x, i) => `<li><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join("")}</ol>
-    <p id="instDone" class="hidden" style="color:#fff;font-weight:600">נוסף. עכשיו פותחים את "חתונה" מהאייקון במסך הבית.</p>
+    <p id="instDone" class="hidden" style="font-weight:600">נוסף. עכשיו פותחים את "חתונה" מהאייקון במסך הבית.</p>
   </div>`);
   if (installEvt) $("#instBtn", s).classList.remove("hidden");
   $("#instBtn", s).onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) {} installEvt = null; };
@@ -400,7 +400,7 @@ function editItem(i) {
       <div class="two"><div class="fld"><label for="f_d">תאריך</label><input class="inp" type="date" id="f_d" value="${esc(i.due || "")}"></div><div class="fld"><label for="f_h">שעה</label><input class="inp" type="time" id="f_h" value="${esc(i.time || "")}"></div></div>
       <p class="hint" style="margin:0">עם תאריך ושעה תגיע התראה לטלפון של שניכם. לתזכורת בלי שעה ההתראה מגיעה בשעה 9:00.</p>
       <button class="btn wide" id="f_s">שמירה</button>
-      <div class="acts"><button class="btn sec" id="f_w">${IC.chat}שליחה בוואטסאפ</button><a class="btn sec" id="f_c" target="_blank" rel="noopener" href="${esc(calUrl(i))}">${IC.cal}הוספה ליומן</a><button class="btn quiet" id="f_x" style="color:var(--acc)">${IC.trash}מחיקה</button></div>`;
+      <div class="acts"><button class="btn sec" id="f_w">${IC.chat}שליחה בוואטסאפ</button><a class="btn sec" id="f_c" target="_blank" rel="noopener" href="${esc(calUrl(i))}">${IC.cal}הוספה ליומן</a><button class="btn quiet" id="f_x" style="color:var(--late)">${IC.trash}מחיקה</button></div>`;
     const pick = { kind: i.kind, person: i.person, event: i.event };
     $$(".seg", sb).forEach(g => g.onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; pick[g.dataset.f] = b.dataset.k; $$("[data-k]", g).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); wa(b, [{ transform: "scale(.94)" }, { transform: "none" }], { duration: 220 }); });
     $("#f_s", sb).onclick = () => {
