@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "3";
+const VERSION = "4";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -235,7 +235,7 @@ function renderGate() {
   const s = screen(`<div class="gate">
     ${RINGS()}
     <h1>חתונה</h1>
-    <p>כל ההכנות לאירוסין ולחתונה במקום אחד, משותף לשניכם. כדי להיכנס צריך להוסיף את האפליקציה למסך הבית.</p>
+    <p>כל ההכנות לחתונה במקום אחד, משותף לשניכם. כדי להיכנס צריך להוסיף את האפליקציה למסך הבית.</p>
     ${pend ? `<p class="box"><b>קיבלת הזמנה.</b> אחרי ההוספה למסך הבית והכניסה, הרשימה המשותפת תיפתח לבד.${ios ? " באייפון: העתיקו קודם את הקישור, ואחרי הכניסה הדביקו אותו בהגדרות." : ""}</p>` : ""}
     <button class="btn sec wide hidden" id="instBtn" style="max-width:360px">${IC.install}הוספה למסך הבית</button>
     <ol class="steps">${(ios ? [["פותחים ב-Safari", "את הקישור הזה"], ["לוחצים על שיתוף", "הריבוע עם החץ למעלה"], ["בוחרים", '"הוספה למסך הבית" ואז "הוסף"']] : [["פותחים את התפריט", "שלוש הנקודות ⋮ למעלה ב-Chrome"], ["בוחרים", '"הוספה למסך הבית" או "התקנת אפליקציה"'], ["מאשרים", 'ופותחים את "חתונה" מהאייקון']]).map((x, i) => `<li><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join("")}</ol>
@@ -289,7 +289,7 @@ function card(i) {
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
     <button class="ck" data-a="done" aria-label="${i.done ? "בטל סימון" : "סמן כבוצע"}: ${esc(i.title)}"><span>${i.done ? IC.check : ""}</span></button>
     <button class="tx" data-a="edit"><div class="tt">${esc(i.title)}</div><div class="meta">
-      <span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span><span class="tag">${esc(P[i.person] || P.me)}</span>${S.ev === "all" ? `<span class="tag">${esc(E[i.event] || E.engagement)}</span>` : ""}
+      <span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span><span class="tag">${esc(P[i.person] || P.me)}</span>
       ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}</span>` : ""}
     </div></button>
     <button class="ibtn" data-a="edit" aria-label="עריכה: ${esc(i.title)}">${IC.edit}</button></div>`;
@@ -441,7 +441,7 @@ function settings() {
       <div class="fld"><label for="s_j">יש לך קישור הזמנה מהצד השני?</label><div class="row"><input class="inp grow" id="s_j" placeholder="מדביקים כאן את הקישור"><button class="btn sec" id="s_jg" style="min-height:48px">הצטרפות</button></div></div>
       <button class="btn quiet" id="s_o">${IC.out}יציאה מהחשבון</button>
       <p class="hint num" style="margin:0">גרסה ${VERSION}</p>`;
-    $("#s_w", sb).onclick = () => openWa("הכנתי לנו אפליקציה בשם חתונה, להכנות לאירוסין ולחתונה. נכנסים מכאן, מוסיפים למסך הבית ונכנסים עם Google:\n" + joinUrl());
+    $("#s_w", sb).onclick = () => openWa("הכנתי לנו אפליקציה להכנות לחתונה. נכנסים מכאן, מוסיפים למסך הבית ונכנסים עם Google:\n" + joinUrl());
     $("#s_c", sb).onclick = () => { try { navigator.clipboard.writeText(joinUrl()).then(() => toast("הקישור הועתק")); } catch (_) { toast(joinUrl()); } };
     $("#s_p", sb).onclick = async () => { if (await enablePush()) $("#s_p", sb).textContent = "פועלות · לרענן"; };
     $("#s_m", sb).onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); e.currentTarget.setAttribute("aria-checked", on); DB.updBoard(S.bid, { morning: { on, at: $("#s_t", sb).value || "07:45" } }); };
