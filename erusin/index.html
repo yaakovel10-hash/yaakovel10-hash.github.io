@@ -93,6 +93,9 @@ nav.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
 .who .chip,.evs .chip{flex:none}
 main{flex:1;padding-bottom:calc(32px + var(--safe-b))}
 h2.sec{font-size:21px;margin:22px 4px 10px;display:flex;align-items:baseline;gap:8px}
+h2.sec{scroll-margin-top:64px}
+.sbar{height:6px;border-radius:99px;background:var(--soft);margin:-4px 4px 12px;overflow:hidden}.sbar i{display:block;height:100%;background:var(--acc);border-radius:99px}
+a.chip{text-decoration:none;color:inherit}
 h2.sec small{font:500 14px Rubik,sans-serif;color:var(--mut)}
 .list{display:grid;gap:8px}
 .it{display:grid;grid-template-columns:48px minmax(0,1fr) 44px;align-items:center;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:4px 2px 4px 4px;animation:land var(--m-m) var(--m-ease) both}
@@ -145,7 +148,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
