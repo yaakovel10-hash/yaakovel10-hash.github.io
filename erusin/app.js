@@ -10,13 +10,13 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "4";
+const VERSION = "5";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
 const K = { task: "משימה", request: "בקשה", reminder: "תזכורת" };
 const KP = { task: "משימות", request: "בקשות", reminder: "תזכורות" };
-const P = { me: "אני", wife: "האישה", herParents: "ההורים שלה", myParents: "ההורים שלי" };
+const P = { me: "אני", wife: "חושן", herParents: "ההורים שלה", myParents: "ההורים שלי" };
 const E = { engagement: "אירוסין", wedding: "חתונה" };
 const WD = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
@@ -133,7 +133,7 @@ function aiPrompt(text) {
 פרק את ההודעה לפריטים נפרדים (הודעה אחת יכולה להכיל כמה). לכל פריט:
 title: ניסוח קצר וברור בעברית של מה שצריך, בלי מילות התאריך והשעה.
 kind: "task" (משימה לבצע), "request" (בקשה שמישהו ביקש מאיתנו, או שצריך לבקש ממישהו), "reminder" (משהו לזכור או להיזכר בו בזמן מסוים).
-person: מי אחראי או של מי זה. "me" (החתן, כותב ההודעה), "wife" (הכלה, האישה, הארוסה), "herParents" (ההורים שלה, אמא או אבא שלה), "myParents" (ההורים שלי, אמא או אבא שלי). כשלא ברור: "me".
+person: מי אחראי או של מי זה. "me" (החתן, כותב ההודעה), "wife" (חושן, הכלה, האישה, הארוסה), "herParents" (ההורים שלה, אמא או אבא שלה), "myParents" (ההורים שלי, אמא או אבא שלי). כשלא ברור: "me".
 event: "engagement" או "wedding" לפי ההקשר. כשלא ברור: "engagement".
 due: YYYY-MM-DD אם נאמר או משתמע (מחר, ביום חמישי, בעוד שבוע, עד סוף החודש), אחרת null.
 time: HH:MM אם נאמרה שעה, אחרת null.
@@ -168,7 +168,7 @@ function wordSort(text, ev) {
     take(/\sבשעה\s(\d{1,2})\s/, m => { time = pad(+m[1]) + ":00"; });
     const has = re => re.test(line);
     const kind = has(/להזכיר|תזכיר|תזכורת|לא לשכוח|לזכור|זכור/) ? "reminder" : has(/ביקש|ביקשה|ביקשו|מבקש|מבקשת|מבקשים|בקשה|לבקש|רוצה ש|רוצים ש/) ? "request" : "task";
-    const person = has(/(אמא|אבא|ההורים|הורים)\s?שלה|חמות|חמי|חותן|חותנת|המשפחה שלה/) ? "herParents" : has(/(אמא|אבא|ההורים|הורים)\s?שלי|אמא|אבא|ההורים|המשפחה שלי/) ? "myParents" : has(/הכלה|ארוסה|ארוסתי|האישה|אשתי|(^|\s)היא(\s|$)|(^|\s)שהיא|תבחר|תסגור|תזמין|תקנה/) ? "wife" : "me";
+    const person = has(/(אמא|אבא|ההורים|הורים)\s?שלה|חמות|חמי|חותן|חותנת|המשפחה שלה/) ? "herParents" : has(/(אמא|אבא|ההורים|הורים)\s?שלי|אמא|אבא|ההורים|המשפחה שלי/) ? "myParents" : has(/חושן|הכלה|ארוסה|ארוסתי|האישה|אשתי|(^|\s)היא(\s|$)|(^|\s)שהיא|תבחר|תסגור|תזמין|תקנה/) ? "wife" : "me";
     const event = has(/חתונה|חופה|רבנות|כתובה|אולם חתונות|רב שמחתן|מקווה|הדרכת כלות|הדרכת חתנים/) ? "wedding" : has(/אירוסין|ווארט|וורט|לחיים|טבעת/) ? "engagement" : (ev === "wedding" ? "wedding" : "engagement");
     const title = s.replace(/\s*(להזכיר לי|תזכיר לי|לא לשכוח)\s*/g, " ").replace(/\s+/g, " ").trim() || line;
     return { title, kind, person, event, due, time };
@@ -337,7 +337,7 @@ function drawView(L, open, late, now) {
   let h = "";
   if (S.view === "today") {
     const soon = open.filter(i => i.due && i.due > T && diffDays(i.due) <= 7), nod = open.filter(i => !i.due);
-    h = (late.length ? sec("באיחור", late, "") : "") + sec("היום", now, "אין משהו לתאריך של היום") + (late.length || now.length ? `<button class="btn sec wide" id="wa" style="margin-top:10px">${IC.chat}שליחת רשימת היום לאישה בוואטסאפ</button>` : "") + sec("השבוע הקרוב", soon, "שום דבר בשבוע הקרוב") + sec("בלי תאריך", nod, "הכל מתוזמן");
+    h = (late.length ? sec("באיחור", late, "") : "") + sec("היום", now, "אין משהו לתאריך של היום") + (late.length || now.length ? `<button class="btn sec wide" id="wa" style="margin-top:10px">${IC.chat}שליחת רשימת היום לחושן בוואטסאפ</button>` : "") + sec("השבוע הקרוב", soon, "שום דבר בשבוע הקרוב") + sec("בלי תאריך", nod, "הכל מתוזמן");
     const doneToday = L.filter(i => i.done && i.doneAt && ymd(new Date(i.doneAt)) === T);
     if (doneToday.length) h += sec("בוצעו היום", doneToday, "");
   } else if (S.view === "all") {
@@ -431,7 +431,7 @@ function settings() {
   const b = S.board, mo = b.morning || { on: true, at: "07:45" };
   sheet("הגדרות ושיתוף", sb => {
     sb.innerHTML = `
-      <div class="fld"><span class="lb">שיתוף עם האישה</span><p style="margin:0">שולחים לה את הקישור. היא מוסיפה את האפליקציה למסך הבית, נכנסת עם Google, ורואה ומוסיפה לאותה רשימה.</p>
+      <div class="fld"><span class="lb">שיתוף עם חושן</span><p style="margin:0">שולחים לה את הקישור. היא מוסיפה את האפליקציה למסך הבית, נכנסת עם Google, ורואה ומוסיפה לאותה רשימה.</p>
         <div class="acts"><button class="btn" id="s_w">${IC.chat}שליחת הזמנה בוואטסאפ</button><button class="btn sec" id="s_c">${IC.link}העתקת הקישור</button></div></div>
       <div class="fld"><span class="lb">מי ברשימה</span>${(b.members || []).map(u => { const m = (b.memberInfo || {})[u] || {}; return `<div class="mem">${avatar(m)}<div class="grow"><b>${esc(m.n || "")}</b><br><small style="color:var(--mut)">${u === b.owner ? "יצר את הרשימה" : "הצטרפה"}${u === S.user.uid ? " · זה אני" : ""}</small></div></div>`; }).join("")}</div>
       <div class="fld"><span class="lb">התראות</span>
