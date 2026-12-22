@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "7";
+const VERSION = "8";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -329,7 +329,7 @@ function fixRemNext() {
 }
 
 const okEv = i => S.ev === "all" || i.event === S.ev;
-const sortI = (a, b) => (!!a.done - !!b.done) || ((a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : 0) || ((a.time || "99") < (b.time || "99") ? -1 : (a.time || "99") > (b.time || "99") ? 1 : 0) || ((a.at || 0) - (b.at || 0));
+const sortI = (a, b) => (!!a.done - !!b.done) || ((a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : 0) || ((a.time || "99") < (b.time || "99") ? -1 : (a.time || "99") > (b.time || "99") ? 1 : 0) || ((a.at || 0) - (b.at || 0)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 function card(i) {
   const late = !i.done && i.due && i.due < today();
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
@@ -343,38 +343,49 @@ function card(i) {
 }
 const sec = (t, list, empty) => `<h2 class="sec">${esc(t)} <small class="num">${list.length}</small></h2>` + (list.length ? `<div class="list">${list.map(card).join("")}</div>` : `<p class="empty">${esc(empty)}</p>`);
 
-function render() {
-  if (!S.board) return;
-  const keep = $("#inp") ? $("#inp").value : (LS.get("share", "") || LS.get("draft", ""));
-  if (LS.get("share", "")) LS.del("share");
-  const T = today(), L = S.items.filter(okEv).sort(sortI), open = L.filter(i => !i.done);
-  const late = open.filter(i => i.due && i.due < T), now = open.filter(i => i.due === T);
-  const done = L.filter(i => i.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0;
-  const scrollY = scrollY0(), ae = document.activeElement, foc = ae && ae.id === "inp" ? [ae.selectionStart, ae.selectionEnd] : null;
+// draw only what changed: the frame (header, typing box, tabs) is built once, then its parts are updated in place
+let rafR = 0;
+function render() { if (rafR) return; rafR = requestAnimationFrame(() => { rafR = 0; draw(); }); }
+function shell() {
   const s = screen(`
     <header class="top">${RINGS("rg")}<div class="wrap">
       <div class="hrow"><h1>חתונה</h1><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button></div>
-      <p class="prog num">${S.board.wedding ? (diffDays(S.board.wedding) > 0 ? `עוד ${diffDays(S.board.wedding)} ימים לחתונה · ` : diffDays(S.board.wedding) === 0 ? "היום החתונה · " : "") : ""}${L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"}</p>
-      <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
-      <div class="evs" role="group" aria-label="אירוע">${[["all", "הכל"], ["engagement", "אירוסין"], ["wedding", "חתונה"]].map(([k, v]) => `<button class="chip${S.ev === k ? " on" : ""}" data-ev="${k}" aria-pressed="${S.ev === k}">${v}</button>`).join("")}</div>
+      <p class="prog num" id="prog"></p>
+      <div class="bar" aria-hidden="true"><i id="barI"></i></div>
+      <div class="evs" role="group" aria-label="אירוע">${[["all", "הכל"], ["engagement", "אירוסין"], ["wedding", "חתונה"]].map(([k, v]) => `<button class="chip" data-ev="${k}">${v}</button>`).join("")}</div>
     </div></header>
-    ${late.length || now.length ? `<div class="alert" role="status"><div class="wrap">${IC.bell}<span>${[now.length ? `${now.length} להיום` : "", late.length ? `${late.length} באיחור` : ""].filter(Boolean).join(" · ")}</span></div></div>` : ""}
+    <div class="alert hidden" id="alert" role="status"><div class="wrap">${IC.bell}<span id="alertT"></span></div></div>
     <section class="wrap compose">
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
       <p class="hint" id="st" role="status"></p>
     </section>
-    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "היום"], ["book", "מחברת"], ["people", "לפי אדם"]].map(([k, v]) => `<button role="tab" data-v="${k}" aria-selected="${S.view === k}">${v}</button>`).join("")}</div></nav>
+    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "היום"], ["book", "מחברת"], ["people", "לפי אדם"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
     <main class="wrap" id="view"></main>`);
-  const inp = $("#inp", s); inp.value = keep || ""; grow(inp);
+  const inp = $("#inp", s); inp.value = LS.get("share", "") || LS.get("draft", ""); LS.del("share"); grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
   $("#go", s).onclick = submit;
   inp.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); });
-  $$("[data-ev]", s).forEach(b => b.onclick = () => { S.ev = b.dataset.ev; LS.set("ev", S.ev); render(); });
-  $$("[data-v]", s).forEach(b => b.onclick = () => { S.view = b.dataset.v; LS.set("view", S.view); render(); });
+  $$("[data-ev]", s).forEach(b => b.onclick = () => { S.ev = b.dataset.ev; LS.set("ev", S.ev); draw(); });
+  $$("[data-v]", s).forEach(b => b.onclick = () => { if (S.view === b.dataset.v) return; S.view = b.dataset.v; LS.set("view", S.view); draw(); window.scrollTo(0, Math.min(scrollY, $("nav.tabs").offsetTop)); });
   $("#set", s).onclick = () => { if (!wait()) settings(); };
+  bindView($("#view", s));
+  S.seen = null; S.lastH = null;
+  return s;
+}
+const setText = (n, t) => { if (n && n.textContent !== t) n.textContent = t; };
+function draw() {
+  if (!S.board) return;
+  if (!$("#view")) shell();
+  const T = today(), L = S.items.filter(okEv).sort(sortI), open = L.filter(i => !i.done);
+  const late = open.filter(i => i.due && i.due < T), now = open.filter(i => i.due === T);
+  const done = L.filter(i => i.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0, W = S.board.wedding, dd = W ? diffDays(W) : null;
+  setText($("#prog"), (W ? (dd > 0 ? `עוד ${dd} ימים לחתונה · ` : dd === 0 ? "היום החתונה · " : "") : "") + (L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"));
+  const bi = $("#barI"); if (bi.style.width !== pct + "%") bi.style.width = pct + "%";
+  $$("[data-ev]").forEach(b => { const on = b.dataset.ev === S.ev; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  $$("[data-v]").forEach(b => b.setAttribute("aria-selected", b.dataset.v === S.view));
+  $("#alert").classList.toggle("hidden", !(late.length || now.length));
+  setText($("#alertT"), [now.length ? `${now.length} להיום` : "", late.length ? `${late.length} באיחור` : ""].filter(Boolean).join(" · "));
   drawView(L, open, late, now);
-  window.scrollTo(0, scrollY);
-  if (foc) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(foc[0], foc[1]); } catch (_) {} }
 }
 const scrollY0 = () => window.scrollY || 0;
 function grow(t) { t.style.height = "auto"; t.style.height = Math.min(180, t.scrollHeight) + "px"; }
@@ -389,7 +400,8 @@ function drawView(L, open, late, now) {
     const doneToday = L.filter(i => i.done && i.doneAt && ymd(new Date(i.doneAt)) === T);
     if (doneToday.length) h += sec("בוצעו היום", doneToday, "");
   } else if (S.view === "book") {
-    const groups = SEC.map(([k, n]) => [k, n, L.filter(i => (SN[i.section] ? i.section : "other") === k)]).filter(([, , g]) => g.length);
+    const byDue = (x, y) => ((x.before ?? -1e4) > (y.before ?? -1e4) ? -1 : (x.before ?? -1e4) < (y.before ?? -1e4) ? 1 : 0) || ((x.due || "9") < (y.due || "9") ? -1 : (x.due || "9") > (y.due || "9") ? 1 : 0) || ((x.at || 0) - (y.at || 0)) || (x.id < y.id ? -1 : 1);
+    const groups = SEC.map(([k, n]) => [k, n, L.filter(i => (SN[i.section] ? i.section : "other") === k).sort(byDue)]).filter(([, , g]) => g.length);
     h = `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
       + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">המחברת נטענת...</p>`);
   } else {
@@ -397,20 +409,31 @@ function drawView(L, open, late, now) {
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => i.person === p), "אין כלום כרגע")).join("");
   }
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
+  S.todayList = [...late, ...now];
+  if (h === S.lastH) return;
+  S.lastH = h;
+  const first = !S.seen; S.seen = S.seen || new Set();
   v.innerHTML = h;
-  const pu = $("#pu", v); if (pu) pu.onclick = enablePush;
-  const wd = $("#wd", v); if (wd) wd.onclick = () => { if (!wait()) settings(true); };
-  $$('a.chip[href^="#s-"]', v).forEach(x => x.onclick = e => { e.preventDefault(); const t = document.getElementById(x.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); });
-  const wb = $("#wa", v); if (wb) wb.onclick = () => openWa(listText([...late, ...now], "מה צריך לעשות היום:"));
-  $$("[data-who]", v).forEach(b => b.onclick = () => { S.who = b.dataset.who; render(); });
+  if (!first) $$(".it", v).forEach(x => { if (!S.seen.has(x.dataset.id)) x.classList.add("new"); });
+  $$(".it", v).forEach(x => S.seen.add(x.dataset.id));
+}
+// one set of handlers for the list, bound once
+function bindView(v) {
   v.onclick = e => {
+    if (e.target.closest("#pu")) return enablePush();
+    if (e.target.closest("#wd")) { if (!wait()) settings(true); return; }
+    if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], "מה צריך לעשות היום:"));
+    const wb = e.target.closest("[data-who]"); if (wb) { S.who = wb.dataset.who; draw(); return; }
+    const jump = e.target.closest('a.chip[href^="#s-"]');
+    if (jump) { e.preventDefault(); const t = document.getElementById(jump.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); return; }
     const b = e.target.closest("[data-a]"); if (!b) return;
     const id = b.closest(".it").dataset.id, i = S.items.find(x => x.id === id); if (!i) return;
     if (b.dataset.a === "edit") return editItem(i);
     if (wait()) return;
     buzz(); const d = !i.done;
     wa(b.querySelector("span"), [{ transform: "scale(.7)" }, { transform: "none" }], { duration: 260 });
-    setTimeout(() => { DB.updItem(S.bid, id, { done: d, doneAt: d ? Date.now() : null, remAt: d ? null : remAtOf(Object.assign({}, i, { done: false })) }); }, 140);
+    const row = b.closest(".it"); row.classList.toggle("done", d); b.querySelector("span").innerHTML = d ? IC.check : "";
+    setTimeout(() => { DB.updItem(S.bid, id, { done: d, doneAt: d ? Date.now() : null, remAt: d ? null : remAtOf(Object.assign({}, i, { done: false })) }); }, 450);
     if (d) toast("סומן כבוצע", "ביטול", () => DB.updItem(S.bid, id, { done: false, doneAt: null, remAt: remAtOf(Object.assign({}, i, { done: false })) }));
   };
 }
@@ -545,5 +568,5 @@ function connect() {
     if (!u) { if (S.unsubItems) S.unsubItems(); S.board = null; S.bid = null; S.live = false; LS.del("snap"); return renderLogin(); }
     startBoards();
   });
-  setInterval(() => { if (S.board && !$(".sheet") && document.activeElement !== $("#inp")) render(); }, 60000);
+  setInterval(() => { if (S.board && !$(".sheet")) render(); }, 60000);
 }
