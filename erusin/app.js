@@ -1,4 +1,4 @@
-/* לקראת האירוסין: הכנות לאירוסין ולחתונה, משותף לזוג. הנתונים ב-Firebase (אותו פרויקט של שאר האפליקציות). */
+/* חתונה: הכנות לאירוסין ולחתונה, משותף לזוג. הנתונים ב-Firebase (אותו פרויקט של שאר האפליקציות). */
 "use strict";
 const FB_CFG = {
   apiKey: "AIzaSyC-g0AaFEYJQrqTbq11R5kl0-yEKPdSi8c",
@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "2";
+const VERSION = "3";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -234,33 +234,33 @@ function renderGate() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), pend = LS.get("join", null);
   const s = screen(`<div class="gate">
     ${RINGS()}
-    <h1>לקראת האירוסין</h1>
+    <h1>חתונה</h1>
     <p>כל ההכנות לאירוסין ולחתונה במקום אחד, משותף לשניכם. כדי להיכנס צריך להוסיף את האפליקציה למסך הבית.</p>
     ${pend ? `<p class="box"><b>קיבלת הזמנה.</b> אחרי ההוספה למסך הבית והכניסה, הרשימה המשותפת תיפתח לבד.${ios ? " באייפון: העתיקו קודם את הקישור, ואחרי הכניסה הדביקו אותו בהגדרות." : ""}</p>` : ""}
     <button class="btn sec wide hidden" id="instBtn" style="max-width:360px">${IC.install}הוספה למסך הבית</button>
-    <ol class="steps">${(ios ? [["פותחים ב-Safari", "את הקישור הזה"], ["לוחצים על שיתוף", "הריבוע עם החץ למעלה"], ["בוחרים", '"הוספה למסך הבית" ואז "הוסף"']] : [["פותחים את התפריט", "שלוש הנקודות ⋮ למעלה ב-Chrome"], ["בוחרים", '"הוספה למסך הבית" או "התקנת אפליקציה"'], ["מאשרים", 'ופותחים את "אירוסין" מהאייקון']]).map((x, i) => `<li><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join("")}</ol>
-    <p id="instDone" class="hidden" style="color:#fff;font-weight:600">נוסף. עכשיו פותחים את "אירוסין" מהאייקון במסך הבית.</p>
+    <ol class="steps">${(ios ? [["פותחים ב-Safari", "את הקישור הזה"], ["לוחצים על שיתוף", "הריבוע עם החץ למעלה"], ["בוחרים", '"הוספה למסך הבית" ואז "הוסף"']] : [["פותחים את התפריט", "שלוש הנקודות ⋮ למעלה ב-Chrome"], ["בוחרים", '"הוספה למסך הבית" או "התקנת אפליקציה"'], ["מאשרים", 'ופותחים את "חתונה" מהאייקון']]).map((x, i) => `<li><span class="n">${i + 1}</span><span><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join("")}</ol>
+    <p id="instDone" class="hidden" style="color:#fff;font-weight:600">נוסף. עכשיו פותחים את "חתונה" מהאייקון במסך הבית.</p>
   </div>`);
   if (installEvt) $("#instBtn", s).classList.remove("hidden");
   $("#instBtn", s).onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (_) {} installEvt = null; };
 }
 function loginErr(e) { if (!e) return; console.warn(e); if (/popup-closed|cancelled/.test(e.code || "")) return; toast("הכניסה לא הצליחה. נסו שוב"); }
 function renderLogin() {
-  const s = screen(`<div class="gate">${RINGS()}<h1>לקראת האירוסין</h1><p>נכנסים עם חשבון Google. מי שמקבל ממך קישור הזמנה רואה ומוסיף לאותה רשימה.</p><button class="btn sec wide" id="lg" style="max-width:360px">${IC.google}כניסה עם Google</button></div>`);
+  const s = screen(`<div class="gate">${RINGS()}<h1>חתונה</h1><p>נכנסים עם חשבון Google. מי שמקבל ממך קישור הזמנה רואה ומוסיף לאותה רשימה.</p><button class="btn sec wide" id="lg" style="max-width:360px">${IC.google}כניסה עם Google</button></div>`);
   $("#lg", s).onclick = async () => { try { await DB.login(); } catch (e) { loginErr(e); } };
 }
 
 /* ---------- the board ---------- */
 function startBoards() {
   DB.boards(S.user.uid, async (bs, fromCache) => {
-    if (bs === null) { screen(`<div class="gate">${RINGS()}<h1>לקראת האירוסין</h1><p>אין חיבור לשרת כרגע, או שההגדרה בשרת עוד לא הושלמה.</p></div>`); return; }
+    if (bs === null) { screen(`<div class="gate">${RINGS()}<h1>חתונה</h1><p>אין חיבור לשרת כרגע, או שההגדרה בשרת עוד לא הושלמה.</p></div>`); return; }
     S.boards = bs;
     const pend = LS.get("join", null);
     if (pend) { LS.del("join"); try { const bid = await DB.join(pend, { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה"); } return; }
     if (!bs.length) {
       if (fromCache || S.creating) return; S.creating = true;
       const tok = rnd(16);
-      DB.createBoard({ title: "לקראת האירוסין", owner: S.user.uid, members: [S.user.uid], memberInfo: { [S.user.uid]: meInfo() }, tok, at: Date.now(), morning: { on: true, at: "07:45" }, remNext: null }).then(id => LS.set("bid", id)).catch(onErr);
+      DB.createBoard({ title: "חתונה", owner: S.user.uid, members: [S.user.uid], memberInfo: { [S.user.uid]: meInfo() }, tok, at: Date.now(), morning: { on: true, at: "07:45" }, remNext: null }).then(id => LS.set("bid", id)).catch(onErr);
       return;
     }
     const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((a, b) => (a.at || 0) - (b.at || 0))[0];
@@ -306,7 +306,7 @@ function render() {
   const scrollY = scrollY0(), ae = document.activeElement, foc = ae && ae.id === "inp" ? [ae.selectionStart, ae.selectionEnd] : null;
   const s = screen(`
     <header class="top">${RINGS("rg")}<div class="wrap">
-      <div class="hrow"><h1>${esc(S.board.title || "לקראת האירוסין")}</h1><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button></div>
+      <div class="hrow"><h1>חתונה</h1><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button></div>
       <p class="prog num">${L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"}</p>
       <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
       <div class="evs" role="group" aria-label="אירוע">${[["all", "הכל"], ["engagement", "אירוסין"], ["wedding", "חתונה"]].map(([k, v]) => `<button class="chip${S.ev === k ? " on" : ""}" data-ev="${k}" aria-pressed="${S.ev === k}">${v}</button>`).join("")}</div>
@@ -441,7 +441,7 @@ function settings() {
       <div class="fld"><label for="s_j">יש לך קישור הזמנה מהצד השני?</label><div class="row"><input class="inp grow" id="s_j" placeholder="מדביקים כאן את הקישור"><button class="btn sec" id="s_jg" style="min-height:48px">הצטרפות</button></div></div>
       <button class="btn quiet" id="s_o">${IC.out}יציאה מהחשבון</button>
       <p class="hint num" style="margin:0">גרסה ${VERSION}</p>`;
-    $("#s_w", sb).onclick = () => openWa("הכנתי לנו אפליקציה להכנות לאירוסין ולחתונה. נכנסים מכאן, מוסיפים למסך הבית ונכנסים עם Google:\n" + joinUrl());
+    $("#s_w", sb).onclick = () => openWa("הכנתי לנו אפליקציה בשם חתונה, להכנות לאירוסין ולחתונה. נכנסים מכאן, מוסיפים למסך הבית ונכנסים עם Google:\n" + joinUrl());
     $("#s_c", sb).onclick = () => { try { navigator.clipboard.writeText(joinUrl()).then(() => toast("הקישור הועתק")); } catch (_) { toast(joinUrl()); } };
     $("#s_p", sb).onclick = async () => { if (await enablePush()) $("#s_p", sb).textContent = "פועלות · לרענן"; };
     $("#s_m", sb).onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); e.currentTarget.setAttribute("aria-checked", on); DB.updBoard(S.bid, { morning: { on, at: $("#s_t", sb).value || "07:45" } }); };
