@@ -87,8 +87,9 @@ header.top .wrap{position:relative}
 /* tabs */
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:var(--safe-t)}
 nav.tabs .wrap{display:flex}
-nav.tabs button{flex:1;min-height:48px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent;transition:color var(--m-s) var(--m-ease)}
+nav.tabs button{flex:1;min-height:48px;font-weight:600;font-size:15px;padding:0 2px;white-space:nowrap;color:var(--mut);border-bottom:3px solid transparent;transition:color var(--m-s) var(--m-ease)}
 nav.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+@media (max-width:370px){nav.tabs button{font-size:14px}}
 .who{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}
 .who .chip,.evs .chip{flex:none}
 main{flex:1;padding-bottom:calc(32px + var(--safe-b))}
@@ -110,6 +111,24 @@ h2.sec small{font:500 14px Rubik,sans-serif;color:var(--mut)}
 .tag{border-radius:999px;padding:1px 9px;background:var(--soft);color:var(--ink2)}
 .tag.k-task{color:var(--task)}.tag.k-request{color:var(--req)}.tag.k-reminder{color:var(--rem)}
 .tag.late{background:var(--lateT);color:var(--late);font-weight:600}
+.tag.ask{background:var(--accT);color:var(--acc);font-weight:600}
+.tag.ans{background:var(--soft);color:var(--ink)}
+.qbox{display:grid;gap:12px;background:var(--soft);border-radius:var(--r);padding:14px}
+.qt{margin:0;font-weight:600}
+details.more{border:1px solid var(--line);border-radius:var(--r);padding:0 12px}
+details.more summary{min-height:48px;display:flex;align-items:center;cursor:pointer;color:var(--ink2);font-weight:500}
+details.more .qbox{background:transparent;padding:0 0 12px}
+.ibox,.icard{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:6px 14px}
+.ibox{margin-top:14px}
+.ih{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;text-align:start;border-bottom:1px solid var(--line)}
+.ih svg{color:var(--mut)}
+.irow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--line)}
+.irow:last-child{border-bottom:0}
+.il{color:var(--mut);font-size:14px}
+.irow b{font-weight:600;text-align:end;overflow-wrap:anywhere}
+.iph{display:flex;align-items:center;gap:4px}
+.iph a.num{color:var(--ink);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;padding:0 6px}
+.ibtn.sm{color:var(--acc)}
 .empty{color:var(--mut);padding:16px;border:1px dashed var(--line);border-radius:var(--r);text-align:center}
 .card{background:var(--soft);border-radius:var(--r);padding:14px;margin-top:14px;display:flex;gap:12px;align-items:center}
 .card p{margin:0;flex:1}
@@ -149,7 +168,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

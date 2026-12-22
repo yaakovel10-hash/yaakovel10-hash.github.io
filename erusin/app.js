@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "11";
+const VERSION = "12";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -65,6 +65,42 @@ const today = () => ymd(new Date());
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
 const diffDays = s => Math.round((parse(s) - parse(today())) / DAY);
 function fmtD(s) { if (!s) return ""; const n = diffDays(s), d = parse(s); if (n === 0) return "היום"; if (n === 1) return "מחר"; if (n === -1) return "אתמול"; if (n > 1 && n < 7) return "יום " + WD[d.getDay()]; return d.getDate() + "." + (d.getMonth() + 1) + (d.getFullYear() !== new Date().getFullYear() ? "." + String(d.getFullYear()).slice(2) : ""); }
+/* questions: a task from the notebook asks for what it decides (who is the rabbi, his phone...).
+   [field, label, kind] kind: t text, p phone, m money, d date, h time. role: how the answer is named in "פרטים". Filling the first field marks the task done. */
+const ASK = {
+  v4: ["האולם", [["name", "שם האולם", "t"], ["phone", "טלפון", "p"], ["addr", "כתובת", "t"], ["price", "מחיר", "m"]]],
+  p3: ["הצלם", [["name", "שם הצלם", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  d1: ["השמלה", [["name", "איפה השמלה", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  d2: ["איפור ושיער", [["name", "מאפרת", "t"], ["phone", "טלפון המאפרת", "p"], ["name2", "מעצבת שיער", "t"], ["phone2", "טלפון מעצבת השיער", "p"], ["price", "מחיר", "m"]]],
+  d4: ["ניסיון איפור ושיער", [["date", "מתי", "d"], ["time", "שעה", "h"]]],
+  m2: ["הלהקה", [["name", "שם הלהקה או התקליטן", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  c1: ["הרב", [["name", "שם הרב", "t"], ["phone", "טלפון", "p"]]],
+  c2: ["העדים", [["name", "עד ראשון", "t"], ["phone", "טלפון", "p"], ["name2", "עד שני", "t"], ["phone2", "טלפון", "p"]]],
+  c3: ["מדריכת הכלות", [["name", "שם המדריכה", "t"], ["phone", "טלפון", "p"]]],
+  c4: ["מדריך החתנים", [["name", "שם המדריך", "t"], ["phone", "טלפון", "p"]]],
+  r1: ["רבנות", [["name", "איזו רבנות", "t"], ["date", "תאריך הרישום", "d"], ["phone", "טלפון", "p"]]],
+  s1: ["הטבעת", [["name", "איפה קונים", "t"], ["price", "מחיר", "m"]]],
+  s6: ["הזר", [["name", "חנות פרחים", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  i4: ["עיצוב ההזמנה", [["name", "מעצב או מעצבת", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  i5: ["בית הדפוס", [["name", "בית דפוס", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  l1: ["החליפה", [["name", "איפה", "t"], ["price", "מחיר", "m"]]],
+  o1: ["הדירה", [["addr", "כתובת", "t"], ["name", "בעל הדירה", "t"], ["phone", "טלפון", "p"], ["price", "שכירות לחודש", "m"]]],
+  t1: ["השושבינים", [["name", "מי", "t"], ["phone", "טלפון", "p"]]],
+  t2: ["אחראי הושבה", [["name", "מי", "t"], ["phone", "טלפון", "p"]]],
+  t3: ["אחראי מתנות", [["name", "מי", "t"], ["phone", "טלפון", "p"]]],
+  k1: ["המקווה", [["name", "איזה מקווה", "t"], ["phone", "טלפון", "p"], ["time", "שעה", "h"]]],
+  a1: ["הרכב", [["name", "מי מסיע", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"]]],
+  f1: ["אחרי החתונה", [["name", "לאן", "t"], ["date", "מתי יוצאים", "d"], ["price", "מחיר", "m"]]],
+  w1: ["שבע ברכות", [["name", "מי מארח", "t"], ["phone", "טלפון", "p"]]],
+  b1: ["שבת חתן", [["name", "איפה", "t"], ["phone", "טלפון", "p"]]]
+};
+const GEN = [["name", "איש קשר", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"], ["note", "הערה", "t"]];
+const askOf = i => { const t = i.tpl && ASK[String(i.id).slice(2)]; return t ? { role: t[0], f: t[1], q: true } : { role: i.title, f: GEN, q: false }; };
+const ansOf = i => i.ans && typeof i.ans === "object" ? i.ans : {};
+const filled = i => Object.values(ansOf(i)).some(v => String(v || "").trim());
+const money = n => "₪" + Number(n).toLocaleString("he-IL");
+const fmtAns = (kind, v) => kind === "m" ? money(v) : kind === "d" ? fmtD(v) : String(v);
+const waNum = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "972" + d.slice(1); return d.length >= 9 ? d : ""; };
 const fmtBefore = d => d == null ? "" : d < 0 ? "אחרי החתונה" : d === 0 ? "ביום החתונה" : d === 1 ? "יום לפני" : d === 7 ? "שבוע לפני" : d === 14 ? "שבועיים לפני" : d < 28 ? d + " ימים לפני" : d < 45 ? "חודש לפני" : d < 75 ? "חודשיים לפני" : Math.round(d / 30) + " חודשים לפני";
 const remAtOf = i => { if (i.done || !i.due) return null; const t = i.time || (i.kind === "reminder" ? "09:00" : null); if (!t) return null; const [h, m] = t.split(":").map(Number); const d = parse(i.due); d.setHours(h, m, 0, 0); return d.getTime(); };
 
@@ -209,7 +245,7 @@ function wordSort(text, ev) {
 }
 
 /* ---------- state ---------- */
-const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "people"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", unsubItems: null };
+const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "people", "info"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", unsubItems: null };
 const meInfo = () => ({ n: S.user ? S.user.name : "", p: S.user ? S.user.photo : "" });
 const isStandalone = () => DEMO || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true;
 const app = $("#app");
@@ -357,6 +393,7 @@ function card(i) {
       <span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
       ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}</span>` : i.before != null ? `<span class="tag">${esc(fmtBefore(i.before))}</span>` : ""}
       ${S.view !== "book" && i.section && i.section !== "other" ? `<span class="tag">${esc(SN[i.section] || "")}</span>` : ""}
+      ${(() => { const A = askOf(i), v = ansOf(i), got = A.f.filter(([k, , t]) => v[k] && t !== "p").map(([k, , t]) => fmtAns(t, v[k])); return got.length ? `<span class="tag ans">${esc(got.slice(0, 2).join(" · "))}</span>` : A.q && !i.done ? `<span class="tag ask">למלא: ${esc(A.f[0][1])}</span>` : ""; })()}
     </div></button>
     <button class="ibtn" data-a="edit" aria-label="עריכה: ${esc(i.title)}">${IC.edit}</button></div>`;
 }
@@ -378,7 +415,7 @@ function shell() {
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
       <p class="hint" id="st" role="status"></p>
     </section>
-    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "המשימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
+    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"], ["info", "פרטים"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
     <main class="wrap" id="view"></main>`);
   const inp = $("#inp", s); inp.value = LS.get("share", "") || LS.get("draft", ""); LS.del("share"); grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
@@ -445,6 +482,8 @@ function drawView(L, open, late, now) {
     const groups = SEC.map(([k, n]) => [k, n, L.filter(i => (SN[i.section] ? i.section : "other") === k).sort(byDue)]).filter(([, , g]) => g.length);
     h = `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
       + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">המחברת נטענת...</p>`);
+  } else if (S.view === "info") {
+    h = infoHtml();
   } else {
     h = `<div class="who" role="group" aria-label="של מי">${[["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => `<button class="chip${S.who === k ? " on" : ""}" data-who="${k}" aria-pressed="${S.who === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>`
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => hasP(i, p)), "אין כלום כרגע")).join("");
@@ -462,6 +501,8 @@ function drawView(L, open, late, now) {
 function bindView(v) {
   v.onclick = e => {
     if (e.target.closest("#pu")) return enablePush();
+    if (e.target.closest("#wai")) return openWa(infoText());
+    const ih = e.target.closest(".ih"); if (ih) { const it = S.items.find(x => x.id === ih.dataset.id); if (it) editItem(it); return; }
     if (e.target.closest("#wd")) { if (!wait()) settings(true); return; }
     if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], S.view === "today" ? ({ today: "מה יש לי היום:", tomorrow: "מה יש לי מחר:", week: "מה יש לי השבוע:", all: "המשימות שלי:" })[S.range] : "מה צריך לעשות היום:"));
     const wb = e.target.closest("[data-who]"); if (wb) { S.who = wb.dataset.who; draw(); return; }
@@ -472,6 +513,7 @@ function bindView(v) {
     const id = b.closest(".it").dataset.id, i = S.items.find(x => x.id === id); if (!i) return;
     if (b.dataset.a === "edit") return editItem(i);
     if (wait()) return;
+    if (!i.done && askOf(i).q && !filled(i)) return editItem(i, true);
     buzz(); const d = !i.done;
     wa(b.querySelector("span"), [{ transform: "scale(.7)" }, { transform: "none" }], { duration: 260 });
     const row = b.closest(".it"); row.classList.toggle("done", d); b.querySelector("span").innerHTML = d ? IC.check : "";
@@ -508,10 +550,14 @@ async function submit() {
 }
 
 /* ---------- one item ---------- */
-function editItem(i) {
-  sheet("עריכה", sb => {
+function editItem(i, asking) {
+  const A = askOf(i), v = ansOf(i);
+  const field = ([k, l, t]) => `<div class="fld"><label for="f_a_${k}">${esc(l)}</label><input class="inp" id="f_a_${k}" data-ans="${k}" value="${esc(v[k] || "")}" ${t === "p" ? 'type="tel" inputmode="tel" autocomplete="off"' : t === "m" ? 'inputmode="decimal" autocomplete="off"' : t === "d" ? 'type="date"' : t === "h" ? 'type="time"' : 'autocomplete="off"'}></div>`;
+  sheet(A.q ? A.role : "עריכה", sb => {
     sb.innerHTML = `
+      ${A.q ? `<div class="qbox"><p class="qt">${esc(i.title)}</p>${A.f.map(field).join("")}<p class="hint" style="margin:0">כשממלאים "${esc(A.f[0][1])}" המשימה מסומנת כבוצעה, והפרטים נשמרים בלשונית "פרטים".</p></div>` : ""}
       <div class="fld"><label for="f_t">מה צריך</label><textarea class="inp" id="f_t" rows="2">${esc(i.title)}</textarea></div>
+      ${A.q ? "" : `<details class="more"${filled(i) ? " open" : ""}><summary>פרטים (לא חובה): איש קשר, טלפון, מחיר</summary><div class="qbox">${A.f.map(field).join("")}</div></details>`}
       <div class="fld"><span class="lb">סוג</span><div class="seg" data-f="kind">${Object.entries(K).map(([k, v]) => `<button class="chip${i.kind === k ? " on" : ""}" data-k="${k}" aria-pressed="${i.kind === k}">${v}</button>`).join("")}</div></div>
       <div class="fld"><span class="lb">של מי (אפשר לבחור כמה)</span><div class="seg" data-f="people" data-multi="1">${Object.entries(P).map(([k, v]) => `<button class="chip${hasP(i, k) ? " on" : ""}" data-k="${k}" aria-pressed="${hasP(i, k)}">${v}</button>`).join("")}</div></div>
       <div class="fld"><span class="lb">אירוע</span><div class="seg" data-f="event">${Object.entries(E).map(([k, v]) => `<button class="chip${i.event === k ? " on" : ""}" data-k="${k}" aria-pressed="${i.event === k}">${v}</button>`).join("")}</div></div>
@@ -528,13 +574,42 @@ function editItem(i) {
     $("#f_s", sb).onclick = () => {
       if (wait()) return;
       const n = Object.assign({}, i, pick, { title: $("#f_t", sb).value.trim() || i.title, due: $("#f_d", sb).value || null, time: $("#f_h", sb).value || null });
-      const ra = remAtOf(n);
-      DB.updItem(S.bid, i.id, { title: n.title, kind: n.kind, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
-      closeSheet(); toast("נשמר");
+      const ans = {}; $$("[data-ans]", sb).forEach(x => { const t = x.value.trim(); if (t) ans[x.dataset.ans] = A.f.find(f => f[0] === x.dataset.ans)[2] === "m" ? (parseFloat(t.replace(/[^\d.]/g, "")) || t) : t; });
+      const nowDone = A.q && !i.done && ans[A.f[0][0]] ? true : null;
+      const ra = nowDone ? null : remAtOf(n);
+      DB.updItem(S.bid, i.id, { ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), title: n.title, kind: n.kind, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
+      closeSheet(); toast(nowDone ? "נשמר והמשימה בוצעה" : "נשמר");
     };
+    if (asking) setTimeout(() => { const f = $("[data-ans]", sb); if (f) f.focus(); }, 320);
     $("#f_w", sb).onclick = () => openWa(listText([i], "משהו להכנות:"));
     $("#f_x", sb).onclick = () => { closeSheet(); const keep = Object.assign({}, i); delete keep.id; DB.delItem(S.bid, i.id); toast("נמחק", "ביטול", () => DB.addItem(S.bid, keep)); };
   });
+}
+// everything that was filled in, in one clear place, by the notebook's order
+function infoRows() {
+  return SEC.map(([sk, sn]) => [sn, S.items.filter(i => (SN[i.section] ? i.section : "other") === sk && filled(i)).sort((x, y) => (y.before ?? -1e4) - (x.before ?? -1e4))]).filter(([, g]) => g.length);
+}
+function infoHtml() {
+  const W = S.board.wedding, groups = infoRows();
+  const prices = S.items.filter(i => typeof ansOf(i).price === "number");
+  const total = prices.reduce((s, i) => s + ansOf(i).price, 0);
+  let h = `<div class="ibox"><div class="irow"><span class="il">תאריך החתונה</span><b class="num">${W ? esc(new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W))) : "עוד לא נקבע"}</b></div>${prices.length ? `<div class="irow"><span class="il">סך הכל הוצאות שמולאו</span><b class="num">${money(total)}</b></div>` : ""}</div>`;
+  if (!groups.length) return h + `<p class="empty" style="margin-top:16px">כשממלאים משימה מהמחברת, למשל מי הרב והטלפון שלו, הפרטים מופיעים כאן מסודרים.</p>`;
+  h += groups.map(([sn, g]) => `<h2 class="sec">${esc(sn)}</h2><div class="list">${g.map(i => { const A = askOf(i), v = ansOf(i);
+    const lines = A.f.filter(([k]) => v[k]).map(([k, l, t]) => `<div class="irow"><span class="il">${esc(l)}</span>${t === "p" ? `<span class="iph"><a class="num" href="tel:${esc(String(v[k]).replace(/[^\d+]/g, ""))}">${esc(v[k])}</a>${waNum(v[k]) ? `<a class="ibtn sm" href="https://wa.me/${waNum(v[k])}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(l)}">${IC.chat}</a>` : ""}</span>` : `<b class="${t === "m" || t === "d" || t === "h" ? "num" : ""}">${esc(fmtAns(t, v[k]))}</b>`}</div>`).join("");
+    return `<div class="icard"><button class="ih" data-a="edit" data-id="${esc(i.id)}">${esc(A.q ? A.role : i.title)}${IC.edit}</button>${lines}</div>`; }).join("")}</div>`).join("");
+  return h + `<button class="btn sec wide" id="wai" style="margin-top:16px">${IC.chat}שליחת כל הפרטים בוואטסאפ</button>`;
+}
+function infoText() {
+  const W = S.board.wedding;
+  let t = "פרטי החתונה" + (W ? " · " + new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W)) : "") + "\n";
+  for (const [sn, g] of infoRows()) {
+    t += "\n*" + sn + "*\n";
+    for (const i of g) { const A = askOf(i), v = ansOf(i); t += "• " + (A.q ? A.role : i.title) + ": " + A.f.filter(([k]) => v[k]).map(([k, l, ty]) => (A.f[0][0] === k ? "" : l + " ") + fmtAns(ty, v[k])).join(", ") + "\n"; }
+  }
+  const prices = S.items.filter(i => typeof ansOf(i).price === "number");
+  if (prices.length) t += "\nסך הכל: " + money(prices.reduce((s, i) => s + ansOf(i).price, 0));
+  return t;
 }
 function listText(list, head) { return head + "\n" + list.map(i => `• ${i.title}${i.due ? " (" + fmtD(i.due) + (i.time ? " " + i.time : "") + ")" : ""} · ${pNames(i)}`).join("\n"); }
 function openWa(t) { const a = document.createElement("a"); a.href = "https://wa.me/?text=" + encodeURIComponent(t); a.target = "_blank"; a.rel = "noopener"; document.body.append(a); a.click(); a.remove(); }
