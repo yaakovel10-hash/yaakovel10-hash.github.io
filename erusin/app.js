@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "12";
+const VERSION = "13";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -126,7 +126,9 @@ const IC = {
 const RINGS = (cls = "rings") => `<svg class="${cls}" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg>`;
 
 /* ---------- data: Firebase ---------- */
-const onErr = e => { console.warn(e); if (e && e.code === "permission-denied") toast("אין הרשאה. ייתכן שההגדרה בשרת עוד לא הושלמה."); };
+// a refusal from the server says at which step, so a screenshot tells what to fix
+const errAt = where => e => { console.warn(where, e); if (e && e.code === "permission-denied") toast(`אין הרשאה (${where}). שלחו לי צילום של ההודעה הזאת.`, null, null, 9000); else if (e && e.code === "unavailable") {} else if (e) toast(`תקלה (${where}): ${e.code || e.message || ""}`, null, null, 7000); };
+const onErr = errAt("שמירה");
 const FBDB = {
   init() {
     firebase.initializeApp(FB_CFG);
@@ -143,22 +145,24 @@ const FBDB = {
     catch (e) { if (e && /popup-blocked|operation-not-supported/.test(e.code || "")) await this.auth.signInWithRedirect(p); else throw e; }
   },
   logout() { return this.auth.signOut(); },
-  boards(uid, cb) { return this.fs.collection("erusinBoards").where("members", "array-contains", uid).onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data())), s.metadata.fromCache), e => { onErr(e); cb(null); }); },
-  items(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), onErr); },
-  createBoard(o) { const ref = this.fs.collection("erusinBoards").doc(); return ref.set(o).then(() => this.fs.doc("erusinJoin/" + o.tok).set({ board: ref.id, by: o.owner, at: Date.now() })).then(() => ref.id); },
+  boards(uid, cb) { return this.fs.collection("erusinBoards").where("members", "array-contains", uid).onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data())), s.metadata.fromCache), e => { errAt("קריאת הרשימה")(e); cb(null); }); },
+  items(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), errAt("קריאת המשימות")); },
+  createBoard(o) { const ref = this.fs.collection("erusinBoards").doc(); return ref.set(o).catch(e => { errAt("יצירת רשימה")(e); throw e; }).then(() => this.fs.doc("erusinJoin/" + o.tok).set({ board: ref.id, by: o.owner, at: Date.now() }).catch(e => { errAt("יצירת קישור הזמנה")(e); throw e; })).then(() => ref.id); },
   async join(tok, me) {
-    const j = await this.fs.doc("erusinJoin/" + tok).get();
-    if (!j.exists) throw new Error("הקישור לא תקין");
+    let j;
+    try { j = await this.fs.doc("erusinJoin/" + tok).get({ source: "server" }); } catch (e) { throw new Error(e.code === "permission-denied" ? "אין הרשאה (קריאת קישור ההזמנה)" : "אין חיבור. נסו שוב בעוד רגע"); }
+    if (!j.exists) throw new Error("קישור ההזמנה לא נמצא. בקשו קישור חדש מהגדרות ושיתוף");
     const bid = j.data().board;
-    await this.fs.doc("erusinBoards/" + bid).update({ members: this.FV.arrayUnion(me.uid), ["memberInfo." + me.uid]: me.info, via: tok });
+    try { await this.fs.doc("erusinBoards/" + bid).update({ members: this.FV.arrayUnion(me.uid), ["memberInfo." + me.uid]: me.info, via: tok }); }
+    catch (e) { throw new Error(e.code === "permission-denied" ? "אין הרשאה (הצטרפות לרשימה)" : "ההצטרפות לא הצליחה: " + (e.code || e.message)); }
     return bid;
   },
-  updBoard(bid, p) { return this.fs.doc("erusinBoards/" + bid).update(p).catch(onErr); },
+  updBoard(bid, p) { return this.fs.doc("erusinBoards/" + bid).update(p).catch(errAt("עדכון הרשימה")); },
   addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
   updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
-  savePush(id, o) { return this.fs.doc("erusinPush/" + id).set(o); },
-  async many(bid, rows, merge) { for (let k = 0; k < rows.length; k += 400) { const b = this.fs.batch(); rows.slice(k, k + 400).forEach(([id, o]) => b.set(this.fs.doc("erusinBoards/" + bid + "/items/" + id), o, { merge: !!merge })); await b.commit().catch(onErr); } }
+  savePush(id, o) { return this.fs.doc("erusinPush/" + id).set(o).catch(e => { errAt("הפעלת התראות")(e); throw e; }); },
+  async many(bid, rows, merge) { for (let k = 0; k < rows.length; k += 400) { const b = this.fs.batch(); rows.slice(k, k + 400).forEach(([id, o]) => b.set(this.fs.doc("erusinBoards/" + bid + "/items/" + id), o, { merge: !!merge })); await b.commit().catch(errAt("שמירת משימות המחברת")); } }
 };
 /* a demo with no server (?demo=e), for checking the screens */
 const MEM = {
@@ -270,12 +274,12 @@ function toChrome() { try { sessionStorage.setItem("e-toChrome", "1"); } catch (
 
 /* ---------- toast & sheets ---------- */
 let toastT = null;
-function toast(msg, act, fn) {
+function toast(msg, act, fn, ms) {
   const old = $(".toast"); if (old) old.remove();
   const t = el(`<div class="toast" role="status"><span>${esc(msg)}</span>${act ? `<button>${esc(act)}</button>` : ""}</div>`);
   if (act) t.querySelector("button").onclick = () => { fn && fn(); t.remove(); };
   document.body.append(t); clearTimeout(toastT);
-  toastT = setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 200); }, act ? 5200 : 2800);
+  toastT = setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 200); }, ms || (act ? 5200 : 2800));
 }
 function sheet(title, build) {
   closeSheet(true);
@@ -337,7 +341,8 @@ function startBoards() {
     if (bs === null) { screen(`<div class="gate">${RINGS()}<h1>חתונה</h1><p>אין חיבור לשרת כרגע, או שההגדרה בשרת עוד לא הושלמה.</p></div>`); return; }
     S.boards = bs;
     const pend = LS.get("join", null);
-    if (pend) { LS.del("join"); try { const bid = await DB.join(pend, { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה"); } return; }
+    if (pend && !S.joining) { S.joining = true; try { const bid = await DB.join(pend, { uid: S.user.uid, info: meInfo() }); LS.del("join"); LS.set("bid", bid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { LS.del("join"); toast(e.message || "ההצטרפות לא הצליחה", null, null, 9000); } S.joining = false; if (!bs.length) return; }
+    if (S.joining) return;
     if (!bs.length) {
       if (fromCache || S.creating) return; S.creating = true;
       const tok = rnd(16);

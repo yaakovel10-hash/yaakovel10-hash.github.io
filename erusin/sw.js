@@ -1,6 +1,6 @@
 // חתונה: שמירת האפליקציה בטלפון כדי שתיפתח מיד, גם בלי אינטרנט. הנתונים עצמם ב-Firebase.
-const CACHE = "erusin-v13";
-const SHELL = ["./", "./index.html", "./app.js?v=12", "./manifest.json", "./icon-192.png", "./badge-96.png",
+const CACHE = "erusin-v14";
+const SHELL = ["./", "./index.html", "./app.js?v=13", "./manifest.json", "./icon-192.png", "./badge-96.png",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"];
 const CACHEABLE = ["https://www.gstatic.com/firebasejs/", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
