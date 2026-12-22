@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "16";
+const VERSION = "17";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -112,6 +112,7 @@ const IC = {
   edit: ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
   bell: ic('<path d="M6 9a6 6 0 1 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
   gear: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  sort: ic('<path d="M21 6H3M21 12H9M21 18H15"/>'),
   close: ic('<path d="M6 6l12 12M18 6 6 18"/>'),
   chat: ic('<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'),
   cal: ic('<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
@@ -330,7 +331,8 @@ function closeSheet(now) {
   if (now) return done();
   sh.style.transform = ""; sh.classList.add("out"); sd && sd.classList.add("out"); setTimeout(done, 260);
 }
-addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+addEventListener("keydown", e => { if (e.key === "Escape") { if (S.sortOpen) { S.sortOpen = false; draw(); const b = $("#sortb"); b && b.focus(); } else closeSheet(); } });
+document.addEventListener("click", e => { if (S.sortOpen && !e.target.closest(".sortrow")) { S.sortOpen = false; draw(); } }, true);
 function screen(html) { app.innerHTML = ""; const s = el(`<div class="scr">${html}</div>`); app.append(s); return s; }
 
 /* ---------- gate (add to the Home screen first), login ---------- */
@@ -547,7 +549,7 @@ function drawView(L, open, late, now) {
     h = `<div class="who" role="group" aria-label="של מי">${[["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => `<button class="chip${S.who === k ? " on" : ""}" data-who="${k}" aria-pressed="${S.who === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>`
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => hasP(i, p)), "אין כלום כרגע")).join("");
   }
-  if (S.view !== "info") h = `<div class="sortrow" role="group" aria-label="מיון"><span>מיון:</span>${[["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => `<button class="chip${S.sort === k ? " on" : ""}" data-sort="${k}" aria-pressed="${S.sort === k}">${n}</button>`).join("")}</div>` + h;
+  if (S.view !== "info") h = `<div class="sortrow"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${S.sortOpen ? `<div class="menu" role="menu" aria-label="מיון">${[["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => `<button role="menuitemradio" aria-checked="${S.sort === k}" data-sort="${k}">${S.sort === k ? IC.check : '<span class="i"></span>'}${n}</button>`).join("")}</div>` : ""}</div>` + h;
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
   if (S.view !== "today") S.todayList = [...late, ...now];
   if (h === S.lastH) return;
@@ -567,7 +569,8 @@ function bindView(v) {
     if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], S.view === "today" ? ({ today: "מה יש לי היום:", tomorrow: "מה יש לי מחר:", week: "מה יש לי השבוע:", all: "המשימות שלי:" })[S.range] : "מה צריך לעשות היום:"));
     const wb = e.target.closest("[data-who]"); if (wb) { S.who = wb.dataset.who; draw(); return; }
     const rg = e.target.closest("[data-range]"); if (rg) { S.range = rg.dataset.range; draw(); return; }
-    const so = e.target.closest("[data-sort]"); if (so) { S.sort = so.dataset.sort; LS.set("sort", S.sort); draw(); return; }
+    if (e.target.closest("#sortb")) { S.sortOpen = !S.sortOpen; draw(); if (S.sortOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
+    const so = e.target.closest("[data-sort]"); if (so) { S.sort = so.dataset.sort; LS.set("sort", S.sort); S.sortOpen = false; draw(); const b = $("#sortb"); b && b.focus(); return; }
     const jump = e.target.closest('a.chip[href^="#s-"]');
     if (jump) { e.preventDefault(); const t = document.getElementById(jump.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); return; }
     const b = e.target.closest("[data-a]"); if (!b) return;
