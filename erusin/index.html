@@ -111,6 +111,9 @@ h2.sec small{font:500 14px Rubik,sans-serif;color:var(--mut)}
 .tag{border-radius:999px;padding:1px 9px;background:var(--soft);color:var(--ink2)}
 .tag.k-task{color:var(--task)}.tag.k-request{color:var(--req)}.tag.k-reminder{color:var(--rem)}
 .tag.late{background:var(--lateT);color:var(--late);font-weight:600}
+.tag.urg{background:var(--lateT);color:var(--late);font-weight:600}
+.sortrow{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--mut);font-size:14px}
+.sortrow .chip{flex:none}
 .tag.ask{background:var(--accT);color:var(--acc);font-weight:600}
 .tag.ans{background:var(--soft);color:var(--ink)}
 .qbox{display:grid;gap:12px;background:var(--soft);border-radius:var(--r);padding:14px}
@@ -168,7 +171,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
