@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "13";
+const VERSION = "14";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -145,8 +145,12 @@ const FBDB = {
     catch (e) { if (e && /popup-blocked|operation-not-supported/.test(e.code || "")) await this.auth.signInWithRedirect(p); else throw e; }
   },
   logout() { return this.auth.signOut(); },
-  boards(uid, cb) { return this.fs.collection("erusinBoards").where("members", "array-contains", uid).onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data())), s.metadata.fromCache), e => { errAt("קריאת הרשימה")(e); cb(null); }); },
-  items(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), errAt("קריאת המשימות")); },
+  boards(uid, cb) { return this.fs.collection("erusinBoards").where("members", "array-contains", uid).onSnapshot({ includeMetadataChanges: true }, s => cb(s.docs.map(d => Object.assign({ id: d.id, _pend: d.metadata.hasPendingWrites && !d.data().seeded && !d.data().via ? true : false }, d.data())), s.metadata.fromCache), e => { errAt("קריאת הרשימה")(e); cb(null); }); },
+  items(bid, cb, tries = 0) {
+    let un = null, stop = false;
+    const go = () => { un = this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (stop) return; if (e && e.code === "permission-denied" && tries < 4) { tries++; setTimeout(() => { if (!stop) go(); }, 1500 * tries); } else errAt("קריאת המשימות")(e); }); };
+    go(); return () => { stop = true; un && un(); };
+  },
   createBoard(o) { const ref = this.fs.collection("erusinBoards").doc(); return ref.set(o).catch(e => { errAt("יצירת רשימה")(e); throw e; }).then(() => this.fs.doc("erusinJoin/" + o.tok).set({ board: ref.id, by: o.owner, at: Date.now() }).catch(e => { errAt("יצירת קישור הזמנה")(e); throw e; })).then(() => ref.id); },
   async join(tok, me) {
     let j;
@@ -158,6 +162,18 @@ const FBDB = {
     return bid;
   },
   updBoard(bid, p) { return this.fs.doc("erusinBoards/" + bid).update(p).catch(errAt("עדכון הרשימה")); },
+  // after joining the shared list: an empty list of my own, opened by mistake, goes away
+  async dropEmpty(keep, uid) {
+    try {
+      const s = await this.fs.collection("erusinBoards").where("members", "array-contains", uid).get();
+      for (const d of s.docs) {
+        const b = d.data(); if (d.id === keep || b.owner !== uid || (b.members || []).length !== 1) continue;
+        const it = await d.ref.collection("items").limit(1).get(); if (!it.empty) continue;
+        if (b.tok) await this.fs.doc("erusinJoin/" + b.tok).delete().catch(() => {});
+        await d.ref.delete().catch(() => {});
+      }
+    } catch (e) { console.warn("dropEmpty", e); }
+  },
   addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
   updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
@@ -175,6 +191,7 @@ const MEM = {
   createBoard(o) { this._b = Object.assign({ id: "b1" }, o); setTimeout(() => this._emit()); return Promise.resolve("b1"); },
   join() { return Promise.reject(new Error("בתצוגה לדוגמה אי אפשר להצטרף")); },
   updBoard(bid, p) { Object.assign(this._b, p); this._emit(); return Promise.resolve(); },
+  dropEmpty() { return Promise.resolve(); },
   addItem(bid, o) { const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
   updItem(bid, iid, p) { const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
   delItem(bid, iid) { this._i = this._i.filter(i => i.id !== iid); this._emit(); return Promise.resolve(); },
@@ -341,19 +358,40 @@ function startBoards() {
     if (bs === null) { screen(`<div class="gate">${RINGS()}<h1>חתונה</h1><p>אין חיבור לשרת כרגע, או שההגדרה בשרת עוד לא הושלמה.</p></div>`); return; }
     S.boards = bs;
     const pend = LS.get("join", null);
-    if (pend && !S.joining) { S.joining = true; try { const bid = await DB.join(pend, { uid: S.user.uid, info: meInfo() }); LS.del("join"); LS.set("bid", bid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { LS.del("join"); toast(e.message || "ההצטרפות לא הצליחה", null, null, 9000); } S.joining = false; if (!bs.length) return; }
+    if (pend && !S.joining) { S.joining = true; try { const bid = await DB.join(pend, { uid: S.user.uid, info: meInfo() }); LS.del("join"); LS.set("bid", bid); DB.dropEmpty(bid, S.user.uid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { LS.del("join"); toast(e.message || "ההצטרפות לא הצליחה", null, null, 9000); } S.joining = false; if (!bs.length) return; }
     if (S.joining) return;
     if (!bs.length) {
-      if (fromCache || S.creating) return; S.creating = true;
-      const tok = rnd(16);
-      DB.createBoard({ title: "חתונה", owner: S.user.uid, members: [S.user.uid], memberInfo: { [S.user.uid]: meInfo() }, tok, at: Date.now(), morning: { on: true, at: "07:45" }, remNext: null }).then(id => LS.set("bid", id)).catch(onErr);
-      return;
+      if (fromCache || S.creating) return;
+      if (DEMO && !/[?&]fresh\b/.test(location.search)) return newBoard();
+      S.board = null; S.bid = null; S.live = false; LS.del("snap");
+      return renderWelcome();
     }
-    const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((a, b) => (a.at || 0) - (b.at || 0))[0];
+    // the list to show: the one chosen last; else the shared one (more people), then the oldest
+    const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((x, y) => ((y.members || []).length - (x.members || []).length) || ((x.at || 0) - (y.at || 0)))[0];
     S.board = b; if (S.snapBoard) { S.snapBoard = false; S.bid = null; }
+    if (b._pend) { render(); return; } // wait until the server has the new list, then read its items
     if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); }); }
     else render();
   });
+}
+function newBoard() {
+  if (S.creating) return; S.creating = true;
+  const tok = rnd(16);
+  DB.createBoard({ title: "חתונה", owner: S.user.uid, members: [S.user.uid], memberInfo: { [S.user.uid]: meInfo() }, tok, at: Date.now(), morning: { on: true, at: "07:45" }, remNext: null }).then(id => LS.set("bid", id)).catch(() => {}).finally(() => { S.creating = false; });
+}
+function renderWelcome() {
+  const s = screen(`<div class="gate">${RINGS()}<h1>חתונה</h1>
+    <p>שלום ${esc((S.user.name || "").split(" ")[0])}. הרשימה משותפת לשניכם, אז רק אחד פותח אותה והשני מצטרף בקישור.</p>
+    <div class="box" style="width:100%;max-width:360px;display:grid;gap:10px;text-align:start"><b>קיבלת קישור הזמנה?</b>
+      <input class="inp" id="w_j" placeholder="מדביקים כאן את הקישור" aria-label="קישור הזמנה" style="background:var(--sf)">
+      <button class="btn sec wide" id="w_jg">הצטרפות לרשימה המשותפת</button></div>
+    <button class="btn quiet" id="w_new" style="color:var(--hink)">אין לי קישור, לפתוח רשימה חדשה</button></div>`);
+  $("#w_jg", s).onclick = async () => {
+    const m = /[#&?]j=([a-z0-9]{8,40})/i.exec($("#w_j", s).value); if (!m) return toast("זה לא נראה כמו קישור הזמנה. בקשו את הקישור מהגדרות ושיתוף אצל השני");
+    $("#w_jg", s).disabled = true;
+    try { const bid = await DB.join(m[1], { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); DB.dropEmpty(bid, S.user.uid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה", null, null, 9000); $("#w_jg", s).disabled = false; }
+  };
+  $("#w_new", s).onclick = () => { $("#w_new", s).disabled = true; newBoard(); };
 }
 function seed() {
   const b = S.board; if (!b || b.seeded || !S.live || S.seeding) return; S.seeding = true;
@@ -651,7 +689,7 @@ function settings(focusDate) {
     $("#s_wd", sb).onchange = e => { setWedding(e.target.value || null).then(() => toast(e.target.value ? "המועדים של המחברת עודכנו" : "תאריך החתונה נמחק")); };
     if (focusDate) setTimeout(() => { const x = $("#s_wd", sb); x.focus(); try { x.showPicker && x.showPicker(); } catch (_) {} }, 120);
     $("#s_t", sb).onchange = e => DB.updBoard(S.bid, { morning: { on: $("#s_m", sb).classList.contains("on"), at: e.target.value || "07:45" } });
-    $("#s_jg", sb).onclick = async () => { const m = /[#&]j=([a-z0-9]{8,40})/i.exec($("#s_j", sb).value); if (!m) return toast("זה לא נראה כמו קישור הזמנה"); try { const bid = await DB.join(m[1], { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); S.bid = null; closeSheet(); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה"); } };
+    $("#s_jg", sb).onclick = async () => { const m = /[#&]j=([a-z0-9]{8,40})/i.exec($("#s_j", sb).value); if (!m) return toast("זה לא נראה כמו קישור הזמנה"); try { const bid = await DB.join(m[1], { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); DB.dropEmpty(bid, S.user.uid); S.bid = null; closeSheet(); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה"); } };
     $("#s_o", sb).onclick = () => { closeSheet(); DB.logout(); };
   });
 }
