@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "1";
+const VERSION = "2";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -176,7 +176,7 @@ function wordSort(text, ev) {
 }
 
 /* ---------- state ---------- */
-const S = { user: null, boards: null, bid: null, board: null, items: [], ready: false, view: LS.get("view", "today"), ev: LS.get("ev", "all"), who: "all", unsubItems: null };
+const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: LS.get("view", "today"), ev: LS.get("ev", "all"), who: "all", unsubItems: null };
 const meInfo = () => ({ n: S.user ? S.user.name : "", p: S.user ? S.user.photo : "" });
 const isStandalone = () => DEMO || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true;
 const app = $("#app");
@@ -264,11 +264,15 @@ function startBoards() {
       return;
     }
     const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((a, b) => (a.at || 0) - (b.at || 0))[0];
-    S.board = b;
-    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; render(); fixRemNext(); }); }
+    S.board = b; if (S.snapBoard) { S.snapBoard = false; S.bid = null; }
+    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); }); }
     else render();
   });
 }
+// the last picture of the board, so the app opens at once next time
+let snapT = null;
+function saveSnap() { clearTimeout(snapT); snapT = setTimeout(() => { if (!S.board || !S.user) return; const b = S.board; LS.set("snap", { uid: S.user.uid, name: S.user.name, board: { id: b.id, title: b.title, tok: b.tok, owner: b.owner, members: b.members, memberInfo: b.memberInfo, morning: b.morning }, items: S.items.slice(0, 400) }); }, 600); }
+const wait = () => { if (S.live) return false; toast("רגע, מתחבר לשרת..."); return true; };
 // the server sends reminders: it looks only at boards whose next reminder time has come
 function fixRemNext() {
   if (!S.board) return;
@@ -313,16 +317,14 @@ function render() {
       <p class="hint" id="st" role="status"></p>
     </section>
     <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "היום"], ["all", "הכל"], ["people", "לפי אדם"]].map(([k, v]) => `<button role="tab" data-v="${k}" aria-selected="${S.view === k}">${v}</button>`).join("")}</div></nav>
-    <main class="wrap" id="view"></main>
-    <button class="btn fab" id="wa">${IC.chat}לשלוח את היום</button>`);
+    <main class="wrap" id="view"></main>`);
   const inp = $("#inp", s); inp.value = keep || ""; grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
   $("#go", s).onclick = submit;
   inp.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); });
   $$("[data-ev]", s).forEach(b => b.onclick = () => { S.ev = b.dataset.ev; LS.set("ev", S.ev); render(); });
   $$("[data-v]", s).forEach(b => b.onclick = () => { S.view = b.dataset.v; LS.set("view", S.view); render(); });
-  $("#set", s).onclick = settings;
-  $("#wa", s).onclick = () => { const l = open.filter(i => i.due && i.due <= T); openWa(l.length ? listText(l, "מה צריך לעשות היום:") : "אין משימות להיום"); };
+  $("#set", s).onclick = () => { if (!wait()) settings(); };
   drawView(L, open, late, now);
   window.scrollTo(0, scrollY);
   if (foc) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(foc[0], foc[1]); } catch (_) {} }
@@ -335,7 +337,7 @@ function drawView(L, open, late, now) {
   let h = "";
   if (S.view === "today") {
     const soon = open.filter(i => i.due && i.due > T && diffDays(i.due) <= 7), nod = open.filter(i => !i.due);
-    h = (late.length ? sec("באיחור", late, "") : "") + sec("היום", now, "אין משהו לתאריך של היום") + sec("השבוע הקרוב", soon, "שום דבר בשבוע הקרוב") + sec("בלי תאריך", nod, "הכל מתוזמן");
+    h = (late.length ? sec("באיחור", late, "") : "") + sec("היום", now, "אין משהו לתאריך של היום") + (late.length || now.length ? `<button class="btn sec wide" id="wa" style="margin-top:10px">${IC.chat}שליחת רשימת היום לאישה בוואטסאפ</button>` : "") + sec("השבוע הקרוב", soon, "שום דבר בשבוע הקרוב") + sec("בלי תאריך", nod, "הכל מתוזמן");
     const doneToday = L.filter(i => i.done && i.doneAt && ymd(new Date(i.doneAt)) === T);
     if (doneToday.length) h += sec("בוצעו היום", doneToday, "");
   } else if (S.view === "all") {
@@ -347,11 +349,13 @@ function drawView(L, open, late, now) {
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
   v.innerHTML = h;
   const pu = $("#pu", v); if (pu) pu.onclick = enablePush;
+  const wb = $("#wa", v); if (wb) wb.onclick = () => openWa(listText([...late, ...now], "מה צריך לעשות היום:"));
   $$("[data-who]", v).forEach(b => b.onclick = () => { S.who = b.dataset.who; render(); });
   v.onclick = e => {
     const b = e.target.closest("[data-a]"); if (!b) return;
     const id = b.closest(".it").dataset.id, i = S.items.find(x => x.id === id); if (!i) return;
     if (b.dataset.a === "edit") return editItem(i);
+    if (wait()) return;
     buzz(); const d = !i.done;
     wa(b.querySelector("span"), [{ transform: "scale(.7)" }, { transform: "none" }], { duration: 260 });
     setTimeout(() => { DB.updItem(S.bid, id, { done: d, doneAt: d ? Date.now() : null, remAt: d ? null : remAtOf(Object.assign({}, i, { done: false })) }); }, 140);
@@ -360,6 +364,7 @@ function drawView(L, open, late, now) {
 }
 
 async function submit() {
+  if (wait()) return;
   const inp = $("#inp"), txt = inp.value.trim(); if (!txt) { inp.focus(); return; }
   const go = $("#go"), st = $("#st"); go.disabled = true; st.textContent = "מסדר...";
   let out = null, how = "ai";
@@ -399,6 +404,7 @@ function editItem(i) {
     const pick = { kind: i.kind, person: i.person, event: i.event };
     $$(".seg", sb).forEach(g => g.onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; pick[g.dataset.f] = b.dataset.k; $$("[data-k]", g).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); wa(b, [{ transform: "scale(.94)" }, { transform: "none" }], { duration: 220 }); });
     $("#f_s", sb).onclick = () => {
+      if (wait()) return;
       const n = Object.assign({}, i, pick, { title: $("#f_t", sb).value.trim() || i.title, due: $("#f_d", sb).value || null, time: $("#f_h", sb).value || null });
       const ra = remAtOf(n);
       DB.updItem(S.bid, i.id, { title: n.title, kind: n.kind, person: n.person, event: n.event, due: n.due, time: n.time, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
@@ -471,10 +477,15 @@ if ("serviceWorker" in navigator && !DEMO) {
 }
 if (!isStandalone()) renderGate();
 else {
-  DB.init();
+  const snap = DEMO ? null : LS.get("snap", null);
+  if (snap && snap.board) { S.user = { uid: snap.uid, name: snap.name || "", photo: "" }; S.board = snap.board; S.bid = snap.board.id; S.items = snap.items || []; S.snapBoard = true; render(); }
+  const boot = () => { try { DB.init(); } catch (e) { console.warn("init", e); return; } connect(); };
+  if (DEMO || window.firebase) boot(); else addEventListener("DOMContentLoaded", boot);
+}
+function connect() {
   DB.onUser(u => {
     S.user = u;
-    if (!u) { if (S.unsubItems) S.unsubItems(); S.board = null; S.bid = null; return renderLogin(); }
+    if (!u) { if (S.unsubItems) S.unsubItems(); S.board = null; S.bid = null; S.live = false; LS.del("snap"); return renderLogin(); }
     startBoards();
   });
   setInterval(() => { if (S.board && !$(".sheet") && document.activeElement !== $("#inp")) render(); }, 60000);
