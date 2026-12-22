@@ -10,13 +10,13 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "14";
+const VERSION = "15";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
 const K = { task: "משימה", request: "בקשה", reminder: "תזכורת" };
 const KP = { task: "משימות", request: "בקשות", reminder: "תזכורות" };
-const P = { me: "אני", wife: "חושן", herParents: "ההורים שלה", myParents: "ההורים שלי" };
+const P = { me: "יעקב", wife: "חושן", herParents: "ההורים של חושן", myParents: "ההורים של יעקב" };
 const E = { engagement: "אירוסין", wedding: "חתונה" };
 // the sections of the wedding notebook, in its order
 const SEC = [["venue", "אולם ותאריך"], ["photo", "צלם"], ["dress", "שמלה, איפור ושיער"], ["music", "להקה ומוזיקה"], ["chuppah", "חופה וקידושין"], ["rabbanut", "רבנות"], ["shop", "קניות"], ["invite", "הזמנות ומיתוג"], ["clothes", "ביגוד ואביזרים"], ["health", "בדיקה לפני החתונה"], ["home", "הבית החדש"], ["roles", "תפקידים וספקים"], ["day", "יום החתונה"], ["pics", "צילומים"], ["mikveh", "מקווה"], ["car", "רכב"], ["after", "אחרי החתונה"], ["sheva", "שבע ברכות"], ["shabbat", "שבת חתן"], ["other", "שונות"]];
@@ -148,7 +148,7 @@ const FBDB = {
   boards(uid, cb) { return this.fs.collection("erusinBoards").where("members", "array-contains", uid).onSnapshot({ includeMetadataChanges: true }, s => cb(s.docs.map(d => Object.assign({ id: d.id, _pend: d.metadata.hasPendingWrites && !d.data().seeded && !d.data().via ? true : false }, d.data())), s.metadata.fromCache), e => { errAt("קריאת הרשימה")(e); cb(null); }); },
   items(bid, cb, tries = 0) {
     let un = null, stop = false;
-    const go = () => { un = this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (stop) return; if (e && e.code === "permission-denied" && tries < 4) { tries++; setTimeout(() => { if (!stop) go(); }, 1500 * tries); } else errAt("קריאת המשימות")(e); }); };
+    const go = () => { un = this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot({ includeMetadataChanges: true }, s => { S.offline = s.metadata.fromCache; cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))); }, e => { if (stop) return; if (e && e.code === "permission-denied" && tries < 4) { tries++; setTimeout(() => { if (!stop) go(); }, 1500 * tries); } else errAt("קריאת המשימות")(e); }); };
     go(); return () => { stop = true; un && un(); };
   },
   createBoard(o) { const ref = this.fs.collection("erusinBoards").doc(); return ref.set(o).catch(e => { errAt("יצירת רשימה")(e); throw e; }).then(() => this.fs.doc("erusinJoin/" + o.tok).set({ board: ref.id, by: o.owner, at: Date.now() }).catch(e => { errAt("יצירת קישור הזמנה")(e); throw e; })).then(() => ref.id); },
@@ -219,7 +219,8 @@ function aiPrompt(text) {
 title: ניסוח קצר וברור בעברית של מה שצריך, בלי מילות התאריך והשעה.
 kind: "task" (משימה לבצע), "request" (בקשה שמישהו ביקש מאיתנו, או שצריך לבקש ממישהו), "reminder" (משהו לזכור או להיזכר בו בזמן מסוים).
 people: מערך של כל מי שזה שלו (אפשר כמה, למשל ["me","wife"] כשזה של שנינו), מהערכים שבשדה person.
-person: מי אחראי או של מי זה. "me" (החתן, כותב ההודעה), "wife" (חושן, הכלה, האישה, הארוסה), "herParents" (ההורים שלה, אמא או אבא שלה), "myParents" (ההורים שלי, אמא או אבא שלי). כשלא ברור: "me".
+person: מי אחראי או של מי זה. "me" = יעקב (החתן). "wife" = חושן (הכלה). "herParents" = ההורים של חושן. "myParents" = ההורים של יעקב.
+כותב ההודעה: ${myP() === "wife" ? "חושן (הכלה). \"אני\", \"לי\" ו\"שלי\" הם חושן, \"ההורים שלי\" או \"אמא שלי\" הם herParents, ו\"הוא\" או \"שלו\" הם יעקב" : "יעקב (החתן). \"אני\", \"לי\" ו\"שלי\" הם יעקב, \"ההורים שלי\" או \"אמא שלי\" הם myParents, ו\"היא\" או \"שלה\" הם חושן"}. כשלא ברור: "${myP()}".
 event: "engagement" או "wedding" לפי ההקשר. כשלא ברור: "wedding".
 section: הנושא, אחד מאלה: ${SEC.map(([k, n]) => k + " (" + n + ")").join(", ")}.
 due: YYYY-MM-DD אם נאמר או משתמע (מחר, ביום חמישי, בעוד שבוע, עד סוף החודש), אחרת null.
@@ -255,8 +256,14 @@ function wordSort(text, ev) {
     take(/\sבשעה\s(\d{1,2})\s/, m => { time = pad(+m[1]) + ":00"; });
     const has = re => re.test(line);
     const kind = has(/להזכיר|תזכיר|תזכורת|לא לשכוח|לזכור|זכור/) ? "reminder" : has(/ביקש|ביקשה|ביקשו|מבקש|מבקשת|מבקשים|בקשה|לבקש|רוצה ש|רוצים ש/) ? "request" : "task";
-    const both = /שנינו|ביחד|שנינו ביחד|אני וחושן|חושן ואני/.test(line);
-    const person = has(/(אמא|אבא|ההורים|הורים)\s?שלה|חמות|חמי|חותן|חותנת|המשפחה שלה/) ? "herParents" : has(/(אמא|אבא|ההורים|הורים)\s?שלי|אמא|אבא|ההורים|המשפחה שלי/) ? "myParents" : has(/חושן|הכלה|ארוסה|ארוסתי|האישה|אשתי|(^|\s)היא(\s|$)|(^|\s)שהיא|תבחר|תסגור|תזמין|תקנה/) ? "wife" : "me";
+    // who writes decides what "mine" means: Yaakov's parents for him, Hoshen's for her
+    const me = myP(), other = me === "me" ? "wife" : "me";
+    const myPar = me === "me" ? "myParents" : "herParents", otherPar = me === "me" ? "herParents" : "myParents";
+    const both = /שנינו|ביחד|אני וחושן|חושן ואני|אני ויעקב|יעקב ואני|יעקב וחושן|חושן ויעקב/.test(line);
+    const person = has(/(אמא|אבא|ההורים|הורים) של חושן|המשפחה של חושן/) ? "herParents" : has(/(אמא|אבא|ההורים|הורים) של יעקב|המשפחה של יעקב/) ? "myParents"
+      : has(/(אמא|אבא|ההורים|הורים)\s?(שלה|שלו)|חמות|חמי|חותן|חותנת|המשפחה (שלה|שלו)/) ? otherPar : has(/(אמא|אבא|ההורים|הורים)\s?שלי|אמא|אבא|ההורים|המשפחה שלי/) ? myPar
+      : has(/חושן|הכלה|ארוסה|ארוסתי|האישה|אשתי/) ? "wife" : has(/יעקב|החתן|בעלי/) ? "me"
+      : has(/(^|\s)(היא|שהיא|הוא|שהוא)(\s|$)/) ? other : me;
     const event = has(/אירוסין|ווארט|וורט|לחיים/) ? "engagement" : ev === "engagement" ? "engagement" : "wedding";
     const title = s.replace(/\s*(להזכיר לי|תזכיר לי|לא לשכוח)\s*/g, " ").replace(/\s+/g, " ").trim() || line;
     const SK = [["venue", /אולם|גן אירועים/], ["photo", /צלם|צילום/], ["dress", /שמלה|איפור|מאפרת|שיער/], ["music", /להקה|די.?ג'?יי|תקליטן|שיר/], ["chuppah", /חופה|עדים|רב |הדרכת/], ["rabbanut", /רבנות|רווקות/], ["shop", /טבעת|טלית|גביע|זר|תכשיט/], ["invite", /הזמנ|מוזמנים/], ["clothes", /חליפה|נעליים|בגד/], ["home", /דירה|מטבח|רהיט|ריהוט|מיטה|ארון/], ["day", /לו"?ז|לוח זמנים/], ["mikveh", /מקווה/], ["car", /רכב|אוטו/], ["after", /ירח דבש|אחרי החתונה/], ["sheva", /שבע ברכות/], ["shabbat", /שבת חתן/]];
@@ -478,7 +485,7 @@ function draw() {
   const T = today(), L = S.items.filter(okEv).sort(sortI), open = L.filter(i => !i.done);
   const late = open.filter(i => i.due && i.due < T), now = open.filter(i => i.due === T);
   const done = L.filter(i => i.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0, W = S.board.wedding, dd = W ? diffDays(W) : null;
-  setText($("#prog"), (W ? (dd > 0 ? `עוד ${dd} ימים לחתונה · ` : dd === 0 ? "היום החתונה · " : "") : "") + (L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"));
+  setText($("#prog"), (S.offline && S.live ? "אין חיבור לשרת, מוצג מה ששמור · " : !S.live && !DEMO ? "מתחבר... · " : "") + (W ? (dd > 0 ? `עוד ${dd} ימים לחתונה · ` : dd === 0 ? "היום החתונה · " : "") : "") + (L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"));
   const bi = $("#barI"); if (bi.style.width !== pct + "%") bi.style.width = pct + "%";
   $$("[data-ev]").forEach(b => { const on = b.dataset.ev === S.ev; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   $$("[data-v]").forEach(b => b.setAttribute("aria-selected", b.dataset.v === S.view));
@@ -715,7 +722,14 @@ async function enablePush() {
 
 /* ---------- start ---------- */
 if ("serviceWorker" in navigator && !DEMO) {
-  navigator.serviceWorker.register("sw.js").catch(e => console.warn("sw", e));
+  const hadSw = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    // look for a new version each time the app comes back to the screen
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { reg.update().catch(() => {}); render(); } });
+  }).catch(e => console.warn("sw", e));
+  // a new version took over: open it at once (what was typed is kept as a draft)
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadSw || reloaded || $(".sheet")) return; reloaded = true; location.reload(); });
   navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "nav") { S.view = "today"; render(); } });
 }
 if (!isStandalone()) renderGate();
