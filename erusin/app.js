@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "19";
+const VERSION = "20";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -185,6 +185,10 @@ const FBDB = {
   addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
   updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
+  ideas(bid) { return this.fs.collection("erusinBoards/" + bid + "/ideas").get().then(s => s.docs.map(d => Object.assign({ id: d.id }, d.data()))); },
+  addIdea(bid, o) { return this.fs.collection("erusinBoards/" + bid + "/ideas").add(o); },
+  updIdea(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/ideas/" + id).update(p); },
+  delIdea(bid, id) { return this.fs.doc("erusinBoards/" + bid + "/ideas/" + id).delete(); },
   keys(uid, bid) { return this.fs.collection("erusinKeys").where("uid", "==", uid).where("board", "==", bid).get().then(s => s.docs.map(d => Object.assign({ id: d.id }, d.data()))); },
   addKey(h, o) { return this.fs.doc("erusinKeys/" + h).set(o); },
   delKey(h) { return this.fs.doc("erusinKeys/" + h).delete(); },
@@ -206,6 +210,7 @@ const MEM = {
   addItem(bid, o) { const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
   updItem(bid, iid, p) { const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
   delItem(bid, iid) { this._i = this._i.filter(i => i.id !== iid); this._emit(); return Promise.resolve(); },
+  _id: [], ideas() { return Promise.resolve(this._id.map(x => Object.assign({}, x))); }, addIdea(b, o) { this._id.push(Object.assign({ id: rnd(6) }, o)); return Promise.resolve(); }, updIdea(b, id, p) { Object.assign(this._id.find(x => x.id === id) || {}, p); return Promise.resolve(); }, delIdea(b, id) { this._id = this._id.filter(x => x.id !== id); return Promise.resolve(); },
   _k: [], keys() { return Promise.resolve(this._k.slice()); }, addKey(h, o) { this._k.push(Object.assign({ id: h }, o)); return Promise.resolve(); }, delKey(h) { this._k = this._k.filter(k => k.id !== h); return Promise.resolve(); },
   savePush() { return Promise.resolve(); },
   many(bid, rows) { rows.forEach(([id, o]) => { const x = this._i.find(i => i.id === id); if (x) Object.assign(x, o); else this._i.push(Object.assign({ id }, o)); }); this._emit(); return Promise.resolve(); }
@@ -751,6 +756,7 @@ function settings(focusDate) {
         <div class="row"><span class="grow">התראות לטלפון הזה</span><button class="btn sec" id="s_p" style="min-height:40px">${LS.get("push", 0) ? "פועלות · לרענן" : "הפעלה"}</button></div>
         <div class="row"><span class="grow">סיכום בוקר לשניכם</span><button class="sw${mo.on !== false ? " on" : ""}" id="s_m" role="switch" aria-checked="${mo.on !== false}" aria-label="סיכום בוקר"></button></div>
         <div class="row"><label for="s_t" class="grow">שעת הסיכום</label><input class="inp" type="time" id="s_t" value="${esc(mo.at || "07:45")}" style="width:130px"></div></div>
+      <div class="fld" id="s_id"><span class="lb">רעיונות לשיפור האפליקציה</span><p class="hint" style="margin:0">טוען...</p></div>
       <div class="fld" id="s_ai"><span class="lb">חיבור ל-Muse (העוזר של Meta)</span><p class="hint" style="margin:0">טוען...</p></div>
       <div class="fld"><label for="s_j">יש לך קישור הזמנה מהצד השני?</label><div class="row"><input class="inp grow" id="s_j" placeholder="מדביקים כאן את הקישור"><button class="btn sec" id="s_jg" style="min-height:48px">הצטרפות</button></div></div>
       <button class="btn quiet" id="s_o">${IC.out}יציאה מהחשבון</button>
@@ -764,8 +770,31 @@ function settings(focusDate) {
     $("#s_t", sb).onchange = e => DB.updBoard(S.bid, { morning: { on: $("#s_m", sb).classList.contains("on"), at: e.target.value || "07:45" } });
     $("#s_jg", sb).onclick = async () => { const m = /[#&]j=([a-z0-9]{8,40})/i.exec($("#s_j", sb).value); if (!m) return toast("זה לא נראה כמו קישור הזמנה"); try { const bid = await DB.join(m[1], { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); DB.dropEmpty(bid, S.user.uid); S.bid = null; closeSheet(); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה"); } };
     $("#s_o", sb).onclick = () => { closeSheet(); DB.logout(); };
-    aiBox($("#s_ai", sb));
+    aiBox($("#s_ai", sb)); ideasBox($("#s_id", sb));
   });
+}
+
+/* ---------- ideas for improving the app: Muse (or either of you) writes them, you choose what goes to Claude ---------- */
+async function ideasBox(box) {
+  let L = [];
+  try { L = await DB.ideas(S.bid); } catch (e) { box.innerHTML = `<span class="lb">רעיונות לשיפור האפליקציה</span><p class="hint" style="margin:0">לא הצלחתי לטעון (${esc(e.code || "")}). צריך להריץ שוב את הסקריפט ב-Cloud Shell.</p>`; return; }
+  L.sort((x, y) => (x.status === "done") - (y.status === "done") || (y.at || 0) - (x.at || 0));
+  const open = L.filter(x => x.status !== "done");
+  const who = x => x.from === "Muse" ? "Muse" : ((S.board.memberInfo || {})[x.by] || {}).n || "";
+  const fmt = t => new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric" }).format(new Date(t));
+  box.innerHTML = `<span class="lb">רעיונות לשיפור האפליקציה${open.length ? ` <span class="num">(${open.length})</span>` : ""}</span>
+    ${L.length ? `<div class="ideas">${L.map(x => `<div class="idea${x.status === "done" ? " done" : ""}" data-iid="${esc(x.id)}"><button class="ck" data-ia="done" aria-label="${x.status === "done" ? "החזרה לפתוח" : "סימון כטופל"}"><span>${x.status === "done" ? IC.check : ""}</span></button><div><div>${esc(x.text)}</div>${x.why ? `<div class="hint" style="margin:2px 0 0">${esc(x.why)}</div>` : ""}<div class="hint num" style="margin:2px 0 0">${esc(who(x))} · ${esc(fmt(x.at || Date.now()))}</div></div><button class="ibtn" data-ia="del" aria-label="מחיקת הרעיון" style="color:var(--late)">${IC.trash}</button></div>`).join("")}</div>` : `<p class="hint" style="margin:0">עוד אין רעיונות. אם Muse מחובר, אפשר להגיד לו "תרשום רעיון לשיפור האפליקציה". אפשר גם לכתוב כאן.</p>`}
+    <div class="row"><input class="inp grow" id="i_new" placeholder="רעיון חדש לאפליקציה" aria-label="רעיון חדש לאפליקציה"><button class="btn sec" id="i_add" style="min-height:48px">הוספה</button></div>
+    ${open.length ? `<button class="btn wide" id="i_cp">העתקה ל-Claude (${open.length})</button><p class="hint" style="margin:0">מדביקים בצ'אט עם Claude, ואחרי שזה נבנה מסמנים כטופל.</p>` : ""}`;
+  const q = $(".ideas", box);
+  if (q) q.onclick = async e => { const b = e.target.closest("[data-ia]"); if (!b) return; const id = b.closest(".idea").dataset.iid, x = L.find(y => y.id === id); if (!x || wait()) return;
+    if (b.dataset.ia === "del") await DB.delIdea(S.bid, id).catch(errAt("מחיקת רעיון")); else await DB.updIdea(S.bid, id, { status: x.status === "done" ? "new" : "done" }).catch(errAt("עדכון רעיון"));
+    ideasBox(box); };
+  $("#i_add", box).onclick = async () => { const t = $("#i_new", box).value.trim(); if (!t || wait()) return; await DB.addIdea(S.bid, { text: t.slice(0, 600), at: Date.now(), by: S.user.uid, from: "app", status: "new" }).catch(errAt("שמירת רעיון")); ideasBox(box); };
+  const cp = $("#i_cp", box); if (cp) cp.onclick = () => {
+    const t = "רעיונות לשיפור אפליקציית החתונה (yaakovel10-hash.github.io/erusin):\n" + open.map((x, k) => `${k + 1}. ${x.text}${x.why ? " (" + x.why + ")" : ""} [${who(x)}]`).join("\n");
+    try { navigator.clipboard.writeText(t).then(() => toast("הועתק. מדביקים בצ'אט עם Claude"), () => toast("ההעתקה לא הצליחה")); } catch (_) { toast("ההעתקה לא הצליחה"); }
+  };
 }
 
 /* ---------- connection to Muse (Meta's agent) or any MCP client: a key that opens this list only ---------- */

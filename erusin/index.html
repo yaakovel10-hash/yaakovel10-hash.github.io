@@ -135,6 +135,10 @@ a.lnk svg{width:16px;height:16px}
 .otbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
 .otbl tr.chosen td{background:var(--okT,rgba(94,122,85,.10))}
 .otbl a{color:var(--ink)}
+.ideas{display:grid;gap:8px}
+.idea{display:grid;grid-template-columns:48px minmax(0,1fr) 44px;align-items:center;background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:4px}
+.idea .ck{width:48px;height:48px;display:grid;place-items:center}.idea .ck span{width:24px;height:24px;border-radius:8px;border:2px solid var(--mut);display:grid;place-items:center}
+.idea.done .ck span{background:var(--ok);border-color:var(--ok);color:var(--bg)}.idea.done > div{color:var(--mut);text-decoration:line-through}
 .aisteps{margin:0;padding-inline-start:20px;display:grid;gap:12px}.aisteps li{display:grid;gap:8px}
 code.key{display:block;direction:ltr;text-align:left;background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13px;overflow-wrap:anywhere;user-select:all}
 .tag.ask{background:var(--accT);color:var(--acc);font-weight:600}
@@ -194,7 +198,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
