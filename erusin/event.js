@@ -29,6 +29,14 @@ function eventHtml() {
   return head + (sub === "guests" ? guestsHtml() : sub === "seat" ? seatHtml() : sub === "day" ? dayHtml() : docsHtml());
 }
 
+// what was written earlier in the notebook's guest-list tasks (notes and answers), ready to move over
+function srcLines(i) {
+  const raw = [...notesOf(i).map(n => n.t), ...Object.values(i.ans || {}).filter(v => typeof v === "string")].join("\n");
+  return raw.split(/\n+/).map(l => l.trim()).filter(Boolean).flatMap(l => { const parts = l.split(/[,،;]+/).map(x => x.trim()).filter(Boolean);
+    return parts.length > 1 && parts.every(x => !/\d/.test(x)) ? parts : [l]; }).filter(l => l.replace(/[^\p{L}]/gu, "").length >= 2);
+}
+const guestSources = () => (S.items || []).filter(i => /מוזמנ|אורחים/.test(i.title || "") && !i.guestsMoved && srcLines(i).length);
+const srcSide = i => i.id === "t-i2" || i.tpl === "i2" || i.person === "myParents" ? "me" : i.id === "t-i3" || i.tpl === "i3" || i.person === "herParents" ? "wife" : "both";
 function guestsHtml() {
   const st = guestStats(), G = guestsAll(), f = S.gf || "all";
   const expect = st.yes + st.maybe + st.pending, pct = st.commit ? Math.min(100, Math.round(st.yes / st.commit * 100)) : 0;
@@ -36,6 +44,7 @@ function guestsHtml() {
     <div class="irow"><span class="il">התחייבות לאולם</span><button class="mbtn num" id="g_commit">${st.commit ? st.commit + " איש" : "קביעה"}${IC.edit}</button></div>
     ${st.commit ? `<div class="bar2" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="hint num" style="margin:0 0 6px">${st.yes} אישרו מתוך ${st.commit}${expect > st.commit ? ` · אם כל מי שלא ענה יגיע: ${expect}, יותר מההתחייבות` : expect < st.commit ? ` · גם אם כולם יגיעו: ${expect}, פחות מההתחייבות` : ""}</p>` : ""}
     <p class="hint num" style="margin:0 0 8px">${sideName("me")} ${st.me} · ${sideName("wife")} ${st.wife} · משותף ${st.both}${st.shuttle ? ` · הסעה ${st.shuttle}` : ""}${st.food ? ` · רגישויות אוכל ${st.food}` : ""}</p></div>`;
+  h += guestSources().map(i => { const n = srcLines(i).length; return `<div class="ibox" style="margin-top:12px;padding:12px 14px"><b>${n === 1 ? "שורה אחת" : n + " שורות"} שכתבת במשימה "${esc(i.title)}"</b><p class="hint" style="margin:4px 0 8px">אפשר להעביר אותן לרשימת האורחים. לפני השמירה רואים הכל ומתקנים.</p><button class="btn sec" data-gsrc="${esc(i.id)}">העברה לרשימת האורחים</button></div>`; }).join("");
   h += `<div class="acts" style="margin-top:12px"><button class="btn" id="g_add">${IC.plus}אורח</button>${"contacts" in navigator && "select" in (navigator.contacts || {}) ? `<button class="btn sec" id="g_ct">${IC.users}מאנשי הקשר</button>` : ""}<button class="btn sec" id="g_paste">הדבקת רשימה</button></div>`;
   if (!G.length) return h + `<p class="empty" style="margin-top:14px">עוד אין אורחים. מוסיפים אחד אחד, מאנשי הקשר בטלפון, או מדביקים רשימה (שורה לכל אחד).</p>`;
   const counts = { all: G.length, pending: G.filter(g => !RSVP[g.rsvp] || g.rsvp === "pending" || g.rsvp === "maybe").length, yes: G.filter(g => g.rsvp === "yes").length, no: G.filter(g => g.rsvp === "no").length };
@@ -109,6 +118,7 @@ function eventClick(e) {
   if ((hit("#g_add") || hit("#g_ct") || hit("#g_paste") || hit("#g_commit") || hit("#t_add") || hit("#t_many") || hit("[data-tid]") || hit("#d_add") || hit("#d_tpl") || hit("[data-did]") || hit("#d_on") || hit("#d_off") || hit("[data-gopen]") || hit("[data-docid]")) && wait()) return true;
   if (hit("#g_add")) { editGuest(null); return true; }
   if (hit("#g_paste")) { pasteGuests(); return true; }
+  const gs = hit("[data-gsrc]"); if (gs) { const it = (S.items || []).find(i => i.id === gs.dataset.gsrc); if (it) pasteGuests(srcLines(it).join("\n"), srcSide(it), it.id); return true; }
   if (hit("#g_ct")) { pickContacts(); return true; }
   if (hit("#g_commit")) { numSheet("התחייבות לאולם", "כמה אורחים התחייבתם מול האולם", S.board.guestCommit, n => DB.updBoard(S.bid, { guestCommit: n })); return true; }
   if (hit("#g_wa")) { const s = guestStats(); openWa(`אורחים לחתונה\nמוזמנים: ${s.invited}\nאישרו: ${s.yes}\nלא ענו או אולי: ${s.pending + s.maybe}\nלא מגיעים: ${s.no}${s.commit ? "\nהתחייבות לאולם: " + s.commit : ""}${s.shuttle ? "\nהסעה: " + s.shuttle : ""}\n${sideName("me")}: ${s.me} · ${sideName("wife")}: ${s.wife} · משותף: ${s.both}`); return true; }
@@ -177,24 +187,26 @@ function parseGuestLines(text) {
     return { name: name.join(" ").slice(0, 80) || l.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone };
   }).filter(g => g.name);
 }
-function sideGroupFields(sb) {
-  return `<div class="fld"><span class="lb">צד</span>${seg("pg_s", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, "both")}</div>
+function sideGroupFields(sb, side0) {
+  return `<div class="fld"><span class="lb">צד</span>${seg("pg_s", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, side0 || "both")}</div>
     <div class="fld"><label for="pg_g">קבוצה (לא חובה)</label><input class="inp" id="pg_g" list="pg_gl" placeholder="משפחה, חברים, עבודה..." autocomplete="off"><datalist id="pg_gl">${groupsAll().map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>`;
 }
-function pasteGuests() {
-  sheet("הדבקת רשימה", sb => {
+function pasteGuests(pre, side0, srcId) {
+  sheet(srcId ? "העברה לרשימת האורחים" : "הדבקת רשימה", sb => {
     sb.innerHTML = `<div class="fld"><label for="pg_t">שורה לכל אורח. אפשר להוסיף פסיק ואחריו כמה איש וטלפון</label><textarea class="inp" id="pg_t" rows="7" placeholder="משפחת כהן, 4&#10;דני לוי, 2, 050-1234567&#10;רותי"></textarea></div>
-      ${sideGroupFields(sb)}<p class="hint num" id="pg_n" style="margin:0"></p><button class="btn wide" id="pg_save">הוספה</button>`;
-    const side = segVal($("#pg_s", sb), "both");
+      ${sideGroupFields(sb, side0)}<p class="hint num" id="pg_n" style="margin:0"></p><button class="btn wide" id="pg_save">הוספה</button>`;
+    const side = segVal($("#pg_s", sb), side0 || "both");
+    if (pre) $("#pg_t", sb).value = pre;
     $("#pg_t", sb).oninput = () => { const L = parseGuestLines($("#pg_t", sb).value); $("#pg_n", sb).textContent = L.length ? `${L.length} שורות, ${L.reduce((s, g) => s + g.count, 0)} איש` : ""; };
     $("#pg_save", sb).onclick = () => {
       const L = parseGuestLines($("#pg_t", sb).value); if (!L.length) return toast("הרשימה ריקה");
       if (guestsAll().length + L.length > 1500) return toast("יותר מדי שורות");
       const grp = $("#pg_g", sb).value.trim().slice(0, 40), sd = side(), at = Date.now();
       DB.addGuests(S.bid, L.map(g => Object.assign(g, { side: sd, group: grp, rsvp: "pending", shuttle: false, food: "", table: null, note: "", at, by: S.user.uid })));
+      if (srcId) DB.updItem(S.bid, srcId, { guestsMoved: true });
       closeSheet(); toast(`נוספו ${L.length} אורחים`);
     };
-    setTimeout(() => $("#pg_t", sb).focus(), 300);
+    if (pre) $("#pg_t", sb).dispatchEvent(new Event("input")); else setTimeout(() => $("#pg_t", sb).focus(), 300);
   });
 }
 async function pickContacts() {
