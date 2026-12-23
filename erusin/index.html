@@ -143,6 +143,27 @@ a.lnk svg{width:16px;height:16px}
 code.key{display:block;direction:ltr;text-align:left;background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13px;overflow-wrap:anywhere;user-select:all}
 .tag.st-doing{background:rgba(91,81,133,.12);color:var(--task)}.tag.st-waiting{background:rgba(138,79,46,.12);color:var(--req)}.tag.st-decide{background:rgba(61,104,99,.14);color:var(--rem)}
 .notes{display:grid;gap:8px}.note{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:10px 12px;overflow-wrap:anywhere}
+.vrows{display:grid;gap:8px}
+.vrow{display:flex;align-items:center;gap:8px;background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:6px 6px 6px 10px}
+.vrow.chosen{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}.vrow.drop,.vcard.drop{opacity:.6}
+.vmain{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;text-align:start;padding:6px 4px;min-height:48px}
+.vmain .vtags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.tag.low{background:var(--accT);color:var(--acc);font-weight:600}
+.tag.vs-closed{background:rgba(94,122,85,.16);color:var(--ok);font-weight:600}.tag.vs-met{color:var(--task)}.tag.vs-quote{color:var(--req)}.tag.vs-contacted{color:var(--rem)}.tag.vs-dropped{text-decoration:line-through}
+.vcontact{display:flex;flex-wrap:wrap;gap:8px}.vcontact:empty{display:none}
+.pay{display:grid;grid-template-columns:44px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.3fr) 40px;gap:6px;align-items:center;margin-bottom:8px}
+.pay .inp{min-height:44px;padding:8px;font-size:15px}.pay .ck{width:44px;height:44px;display:grid;place-items:center}
+.pay .ck span,.prow .ck span{width:24px;height:24px;border-radius:8px;border:2px solid var(--mut);display:grid;place-items:center}
+.pay.paid .ck span{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+@media (max-width:400px){.pay{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 40px}.pay [data-pf=due]{grid-column:2/4;grid-row:2}}
+.money .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 0 6px}.mgrid div{display:grid;gap:2px}.mgrid b{font-size:20px}.mgrid b.over{color:var(--late)}
+.mbtn{display:inline-flex;align-items:center;gap:6px;font-weight:600;min-height:44px}.mbtn svg{width:16px;height:16px;color:var(--mut)}
+.bar2{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin:2px 0 4px}.bar2 i{display:block;height:100%;background:var(--acc)}
+.prow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:6px;background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:4px 10px 4px 4px}
+.prow .ck{width:48px;height:48px;display:grid;place-items:center}.pmain{display:grid;text-align:start;min-height:48px;align-content:center}.pmain span{font-size:14px;color:var(--mut)}
+.prow.late{border-color:var(--late)}
+.vgroup{display:grid;gap:8px;margin-bottom:12px}.vgh{font-weight:600;color:var(--ink2);margin:6px 4px 0}
+.vcard .ih{gap:10px}.vcard .ih span:first-child{flex:1;text-align:start}
 .tag.ask{background:var(--accT);color:var(--acc);font-weight:600}
 .tag.ans{background:var(--soft);color:var(--ink)}
 .qbox{display:grid;gap:12px;background:var(--soft);border-radius:var(--r);padding:14px}
@@ -200,7 +221,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

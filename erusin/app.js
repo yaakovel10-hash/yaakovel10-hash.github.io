@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "21";
+const VERSION = "22";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -100,6 +100,23 @@ const ansOf = i => i.ans && typeof i.ans === "object" ? i.ans : {};
 /* comparing: a table of options (name, phone, price, notes) inside the task. Choosing one fills the task that closes the deal */
 const CMP = { v2: "t-v4", p1: "t-p3", m1: "t-m2" };
 const cmpOf = i => { const id = String(i.id); if (i.tpl && CMP[id.slice(2)]) return { close: CMP[id.slice(2)] }; return /להשוות|השוואה|השוואת|הצעות מחיר|הצעת מחיר/.test(i.title || "") || (Array.isArray(i.opts) && i.opts.length) ? { close: null } : null; };
+// vendors: one record per vendor, with where it stands, what is included and its payments
+const VS = { contacted: "פנינו", quote: "קיבלנו הצעה", met: "נפגשנו", closed: "סגרנו", dropped: "ירד מהפרק" };
+const CLOSE_BY_SEC = { venue: "t-v4", photo: "t-p3", music: "t-m2" };
+const num = v => typeof v === "number" && isFinite(v) ? v : null;
+const toNum = t => { const n = parseFloat(String(t || "").replace(/[^\d.]/g, "")); return isNaN(n) ? null : n; };
+const vendorsFor = i => (S.vendors || []).filter(v => v.task === i.id || (i.tpl && cmpOf(i) && !v.task && v.section === i.section) || (i.tpl && cmpOf(i) && v.task === i.id));
+const paysOf = v => Array.isArray(v.payments) ? v.payments.filter(p => p && typeof p === "object") : [];
+function moneyStats() {
+  const V = S.vendors || [], closed = V.filter(v => v.status === "closed"), secClosed = new Set(closed.map(v => v.section));
+  let committed = closed.reduce((s, v) => s + (num(v.price) || 0), 0);
+  S.items.forEach(i => { const p = num(ansOf(i).price); if (p && i.id !== "t-o1" && !secClosed.has(i.section)) committed += p; });
+  const pays = V.flatMap(v => paysOf(v).map(p => ({ v, p })));
+  const paid = pays.filter(x => x.p.paid).reduce((s, x) => s + (num(x.p.amount) || 0), 0);
+  const upcoming = pays.filter(x => !x.p.paid && num(x.p.amount)).sort((x, y) => (x.p.due || "9") < (y.p.due || "9") ? -1 : 1);
+  const budget = num(S.board && S.board.budget);
+  return { committed, paid, left: committed - paid, budget, free: budget != null ? budget - committed : null, upcoming, closed: closed.length };
+}
 const optsOf = i => Array.isArray(i.opts) ? i.opts.filter(o => o && typeof o === "object") : [];
 // links inside notes open (only http and https)
 const linkify = t => esc(t).replace(/(https?:\/\/[^\s<]+|www\.[^\s<]+)/g, m => { const u = /^www\./.test(m) ? "https://" + m : m; let host = ""; try { host = new URL(u.replace(/&amp;/g, "&")).hostname.replace(/^www\./, ""); } catch (_) { return m; } return `<a class="lnk" href="${u}" target="_blank" rel="noopener">${esc(host)}${IC.link}</a>`; });
@@ -185,6 +202,10 @@ const FBDB = {
   addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
   updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
+  vendors(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/vendors").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת הספקים")(e); }); },
+  addVendor(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/vendors").doc(); r.set(o).catch(errAt("שמירת ספק")); return r.id; },
+  updVendor(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/vendors/" + id).update(p).catch(errAt("שמירת ספק")); },
+  delVendor(bid, id) { return this.fs.doc("erusinBoards/" + bid + "/vendors/" + id).delete().catch(errAt("מחיקת ספק")); },
   ideas(bid) { return this.fs.collection("erusinBoards/" + bid + "/ideas").get().then(s => s.docs.map(d => Object.assign({ id: d.id }, d.data()))); },
   addIdea(bid, o) { return this.fs.collection("erusinBoards/" + bid + "/ideas").add(o); },
   updIdea(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/ideas/" + id).update(p); },
@@ -210,6 +231,11 @@ const MEM = {
   addItem(bid, o) { const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
   updItem(bid, iid, p) { const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
   delItem(bid, iid) { this._i = this._i.filter(i => i.id !== iid); this._emit(); return Promise.resolve(); },
+  _v: [], _vl: [], vendors(bid, cb) { this._vl.push(cb); setTimeout(() => cb(this._v.map(x => Object.assign({}, x)))); return () => {}; },
+  _ve() { this._vl.forEach(f => f(this._v.map(x => JSON.parse(JSON.stringify(x))))); },
+  addVendor(b, o) { const id = rnd(8); this._v.push(Object.assign({ id }, o)); this._ve(); return id; },
+  updVendor(b, id, p) { Object.assign(this._v.find(x => x.id === id) || {}, JSON.parse(JSON.stringify(p))); this._ve(); return Promise.resolve(); },
+  delVendor(b, id) { this._v = this._v.filter(x => x.id !== id); this._ve(); return Promise.resolve(); },
   _id: [], ideas() { return Promise.resolve(this._id.map(x => Object.assign({}, x))); }, addIdea(b, o) { this._id.push(Object.assign({ id: rnd(6) }, o)); return Promise.resolve(); }, updIdea(b, id, p) { Object.assign(this._id.find(x => x.id === id) || {}, p); return Promise.resolve(); }, delIdea(b, id) { this._id = this._id.filter(x => x.id !== id); return Promise.resolve(); },
   _k: [], keys() { return Promise.resolve(this._k.slice()); }, addKey(h, o) { this._k.push(Object.assign({ id: h }, o)); return Promise.resolve(); }, delKey(h) { this._k = this._k.filter(k => k.id !== h); return Promise.resolve(); },
   savePush() { return Promise.resolve(); },
@@ -397,7 +423,8 @@ function startBoards() {
     const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((x, y) => ((y.members || []).length - (x.members || []).length) || ((x.at || 0) - (y.at || 0)))[0];
     S.board = b; if (S.snapBoard) { S.snapBoard = false; S.bid = null; }
     if (b._pend) { render(); return; } // wait until the server has the new list, then read its items
-    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); }); }
+    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); moveOpts(); });
+      if (S.unsubV) S.unsubV(); S.vendors = []; S.vLive = false; S.unsubV = DB.vendors(b.id, vs => { S.vendors = vs; S.vLive = true; render(); moveOpts(); }); }
     else render();
   });
 }
@@ -419,6 +446,13 @@ function renderWelcome() {
     try { const bid = await DB.join(m[1], { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); DB.dropEmpty(bid, S.user.uid); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה", null, null, 9000); $("#w_jg", s).disabled = false; }
   };
   $("#w_new", s).onclick = () => { $("#w_new", s).disabled = true; newBoard(); };
+}
+function moveOpts() {
+  if (!S.live || !S.vLive || S.moving) return;
+  const todo = S.items.filter(i => optsOf(i).length && !i.optsMoved); if (!todo.length) return;
+  S.moving = true;
+  todo.forEach(i => { optsOf(i).forEach(o => { if (!o.name && !o.phone && !o.price) return; DB.addVendor(S.bid, { name: o.name || "", phone: o.phone || "", price: num(o.price) ?? toNum(o.price), note: o.note || "", section: i.section || "other", task: i.id, status: o.chosen ? "closed" : "quote", payments: [], at: Date.now(), by: S.user.uid }); }); DB.updItem(S.bid, i.id, { optsMoved: true }); });
+  setTimeout(() => { S.moving = false; }, 3000);
 }
 function seed() {
   const b = S.board; if (!b || b.seeded || !S.live || S.seeding) return; S.seeding = true;
@@ -480,7 +514,7 @@ function card(i) {
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
     <button class="ck" data-a="done" aria-label="${i.done ? "בטל סימון" : "סמן כבוצע"}: ${esc(i.title)}"><span>${i.done ? IC.check : ""}</span></button>
     <button class="tx" data-a="edit"><div class="tt">${esc(i.title)}</div><div class="meta">
-      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${stOf(i) !== "todo" && stOf(i) !== "done" ? `<span class="tag st-${stOf(i)}">${esc(stOf(i) === "waiting" && i.wait ? "ממתין: " + i.wait : ST[stOf(i)])}</span>` : ""}${notesOf(i).length ? `<span class="tag num">${notesOf(i).length === 1 ? "הערה אחת" : notesOf(i).length + " הערות"}</span>` : ""}${optsOf(i).length ? `<span class="tag ans num">${(optsOf(i).find(o => o.chosen) ? "נבחר: " + esc(optsOf(i).find(o => o.chosen).name) : optsOf(i).length + " אפשרויות")}</span>` : ""}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
+      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${stOf(i) !== "todo" && stOf(i) !== "done" ? `<span class="tag st-${stOf(i)}">${esc(stOf(i) === "waiting" && i.wait ? "ממתין: " + i.wait : ST[stOf(i)])}</span>` : ""}${notesOf(i).length ? `<span class="tag num">${notesOf(i).length === 1 ? "הערה אחת" : notesOf(i).length + " הערות"}</span>` : ""}${(() => { if (!cmpOf(i)) return ""; const vs = vendorsFor(i).filter(v => v.status !== "dropped"), c = vs.find(v => v.status === "closed"); return c ? `<span class="tag ans">נבחר: ${esc(c.name)}</span>` : vs.length ? `<span class="tag ans num">${vs.length === 1 ? "ספק אחד" : vs.length + " ספקים"}</span>` : ""; })()}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
       ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}</span>` : i.before != null ? `<span class="tag">${esc(fmtBefore(i.before))}</span>` : ""}
       ${S.view !== "book" && i.section && i.section !== "other" ? `<span class="tag">${esc(SN[i.section] || "")}</span>` : ""}
       ${(() => { const A = askOf(i), v = ansOf(i), got = A.f.filter(([k, , t]) => v[k] && t !== "p").map(([k, , t]) => fmtAns(t, v[k])); return got.length ? `<span class="tag ans">${esc(got.slice(0, 2).join(" · "))}</span>` : A.q && !i.done ? `<span class="tag ask">למלא: ${esc(A.f[0][1])}</span>` : ""; })()}
@@ -505,7 +539,7 @@ function shell() {
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
       <p class="hint" id="st" role="status"></p>
     </section>
-    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"], ["info", "פרטים"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
+    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"], ["info", "ספקים וכסף"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
     <main class="wrap" id="view"></main>`);
   const inp = $("#inp", s); inp.value = LS.get("share", "") || LS.get("draft", ""); LS.del("share"); grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
@@ -602,6 +636,10 @@ function bindView(v) {
   v.onclick = e => {
     if (e.target.closest("#pu")) return enablePush();
     if (e.target.closest("#wai")) return openWa(infoText());
+    if (e.target.closest("#vadd")) { if (!wait()) editVendor(null); return; }
+    if (e.target.closest("#bud")) { if (!wait()) editBudget(); return; }
+    const pn = e.target.closest("[data-paynow]"); if (pn) { if (wait()) return; const r = pn.closest(".prow"), v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (!v) return; const ps = paysOf(v).map(p => p.id === r.dataset.pid ? Object.assign({}, p, { paid: true, paidAt: Date.now() }) : p); DB.updVendor(S.bid, v.id, { payments: ps }); toast("סומן כשולם", "ביטול", () => DB.updVendor(S.bid, v.id, { payments: paysOf(v) })); return; }
+    const vo = e.target.closest("[data-vopen]"); if (vo) { const r = vo.closest("[data-vid]"), v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (v) editVendor(v); return; }
     if (e.target.closest("#resq")) { if (wait()) return; setWedding(S.board.wedding).then(() => toast("המועדים סודרו מחדש לפי הזמן שנשאר")); return; }
     const ih = e.target.closest(".ih"); if (ih) { const it = S.items.find(x => x.id === ih.dataset.id); if (it) editItem(it); return; }
     if (e.target.closest("#wd")) { if (!wait()) settings(true); return; }
@@ -656,12 +694,11 @@ async function submit() {
 /* ---------- one item ---------- */
 function editItem(i, asking) {
   const A = askOf(i), v = ansOf(i), C = cmpOf(i);
-  let opts = optsOf(i).map(o => Object.assign({}, o));
   const field = ([k, l, t]) => `<div class="fld"><label for="f_a_${k}">${esc(l)}</label><input class="inp" id="f_a_${k}" data-ans="${k}" value="${esc(v[k] || "")}" ${t === "p" ? 'type="tel" inputmode="tel" autocomplete="off"' : t === "m" ? 'inputmode="decimal" autocomplete="off"' : t === "d" ? 'type="date"' : t === "h" ? 'type="time"' : 'autocomplete="off"'}></div>`;
   sheet(A.q ? A.role : "עריכה", sb => {
     sb.innerHTML = `
       ${A.q ? `<div class="qbox"><p class="qt">${esc(i.title)}</p>${A.f.map(field).join("")}<p class="hint" style="margin:0">כשממלאים "${esc(A.f[0][1])}" המשימה מסומנת כבוצעה, והפרטים נשמרים בלשונית "פרטים".</p></div>` : ""}
-      ${C ? `<div class="cmp"><div class="cmph"><b>טבלת השוואה</b><span class="num" id="o_n"></span></div><div id="opts"></div><button class="btn sec wide" id="o_add">${IC.plus}הוספת אפשרות</button>${C.close ? `<p class="hint" style="margin:0">"בחרנו בזה" ממלא את המשימה של הסגירה ומסמן את שתיהן כבוצעו.</p>` : ""}</div>` : ""}
+      ${C ? `<div class="cmp"><div class="cmph"><b>טבלת השוואה</b><span class="num" id="o_n"></span></div><div id="opts"></div><button class="btn sec wide" id="o_add">${IC.plus}הוספת ספק</button><p class="hint" style="margin:0">כל ספק נשמר גם בלשונית "ספקים וכסף", עם התשלומים שלו.${C.close ? ` "בחרנו בזה" גם ממלא את המשימה של הסגירה.` : ""}</p></div>` : ""}
       <div class="fld"><label for="f_t">מה צריך</label><textarea class="inp" id="f_t" rows="2">${esc(i.title)}</textarea></div>
       <div class="fld"><span class="lb">סטטוס</span><div class="seg" data-f="st">${[...Object.entries(ST), ["done", "בוצע"]].map(([k, v]) => `<button class="chip${stOf(i) === k ? " on" : ""}" data-k="${k}" aria-pressed="${stOf(i) === k}">${v}</button>`).join("")}</div>
         <input class="inp${stOf(i) === "waiting" ? "" : " hidden"}" id="f_wait" value="${esc(i.wait || "")}" placeholder="ממה מחכים? למשל: הצעת מחיר מאביתר" aria-label="ממה מחכים" autocomplete="off"></div>
@@ -685,35 +722,23 @@ function editItem(i, asking) {
     drawNotes();
     const addNote = () => { const t = $("#f_nt", sb).value.trim(); if (!t || wait()) return; notes = [...notes, { t: t.slice(0, 600), by: S.user.uid, at: Date.now() }].slice(-60); DB.updItem(S.bid, i.id, { notes }); $("#f_nt", sb).value = ""; drawNotes(); };
     $("#f_na", sb).onclick = addNote; $("#f_nt", sb).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addNote(); } });
-    // the options table
-    const readOpts = () => { $$(".opt", sb).forEach(r => { const o = opts.find(x => x.id === r.dataset.oid); if (!o) return; $$("[data-o]", r).forEach(x => { const t = x.value.trim(); if (x.dataset.o === "price") { const n = parseFloat(t.replace(/[^\d.]/g, "")); o.price = t ? (isNaN(n) ? t : n) : null; } else o[x.dataset.o] = t; }); }); return opts.filter(o => o.name || o.phone || o.price || o.note); };
-    const cheapest = () => { const p = opts.filter(o => typeof o.price === "number"); return p.length > 1 ? p.reduce((m, o) => o.price < m.price ? o : m).id : null; };
-    const optRow = o => `<div class="opt${o.chosen ? " chosen" : ""}" data-oid="${esc(o.id)}">
-        ${o.chosen ? `<span class="tag ans">נבחר</span>` : ""}
-        <div class="two"><input class="inp" data-o="name" value="${esc(o.name || "")}" placeholder="שם" aria-label="שם" autocomplete="off"><input class="inp num" data-o="price" value="${esc(o.price == null ? "" : o.price)}" placeholder="מחיר" aria-label="מחיר" inputmode="decimal" autocomplete="off"></div>
-        <input class="inp" data-o="phone" value="${esc(o.phone || "")}" placeholder="טלפון" aria-label="טלפון" type="tel" inputmode="tel" autocomplete="off">
-        <textarea class="inp" data-o="note" rows="2" placeholder="הערות, אפשר להדביק קישור" aria-label="הערות">${esc(o.note || "")}</textarea>
-        <div class="links">${linkify(o.note || "").match(/<a [^>]+>.*?<\/a>/g)?.join("") || ""}</div>
-        <div class="acts">${C && C.close ? `<button class="btn sec" data-pick style="min-height:40px">${IC.check}בחרנו בזה</button>` : ""}${waNum(o.phone) ? `<a class="ibtn" href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}" aria-label="חיוג">${IC.phone}</a><a class="ibtn" href="https://wa.me/${waNum(o.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ">${IC.chat}</a>` : ""}<button class="ibtn" data-odel aria-label="מחיקת האפשרות" style="color:var(--late)">${IC.trash}</button></div>
-      </div>`;
-    const drawOpts = () => { const box = $("#opts", sb); if (!box) return; const c = cheapest(); box.innerHTML = opts.length ? opts.map(optRow).join("") : `<p class="empty" style="margin:0">עוד אין אפשרויות. מוסיפים כל הצעה שמקבלים.</p>`; if (c) { const r = box.querySelector(`.opt[data-oid="${c}"]`); r && r.insertAdjacentHTML("afterbegin", `<span class="tag urg" style="background:var(--accT);color:var(--acc)">הכי זול</span>`); } $("#o_n", sb).textContent = opts.length ? opts.length + " אפשרויות" : ""; };
+    // the comparison: vendors of this topic
+    const drawOpts = () => {
+      const box = $("#opts", sb); if (!box) return;
+      const vs = vendorsFor(i).sort((x, y) => (x.status === "dropped") - (y.status === "dropped") || (num(x.price) ?? 1e12) - (num(y.price) ?? 1e12));
+      const priced = vs.filter(v => num(v.price) != null && v.status !== "dropped"), low = priced.length > 1 ? priced[0].id : null;
+      $("#o_n", sb).textContent = vs.length ? (vs.length === 1 ? "ספק אחד" : vs.length + " ספקים") : "";
+      box.innerHTML = vs.length ? `<div class="vrows">${vs.map(v => `<div class="vrow${v.status === "closed" ? " chosen" : ""}${v.status === "dropped" ? " drop" : ""}" data-vid="${esc(v.id)}">
+          <button class="vmain" data-vopen><b>${esc(v.name || "בלי שם")}</b><span class="num">${num(v.price) != null ? money(v.price) : ""}</span><span class="vtags"><span class="tag vs-${esc(v.status || "quote")}">${esc(VS[v.status] || VS.quote)}</span>${v.id === low ? `<span class="tag low">הכי זול</span>` : ""}</span></button>
+          ${v.status !== "closed" && v.status !== "dropped" ? `<button class="btn sec" data-vpick style="min-height:40px">${IC.check}בחרנו בזה</button>` : ""}</div>`).join("")}</div>` : `<p class="empty" style="margin:0">עוד אין ספקים. מוסיפים כל הצעה שמקבלים.</p>`;
+    };
     if (C) {
       drawOpts();
-      $("#o_add", sb).onclick = () => { readOpts(); opts.push({ id: rnd(6), name: "", phone: "", price: null, note: "" }); drawOpts(); const r = $$(".opt", sb).pop(); r && r.querySelector("input").focus(); };
-      $("#opts", sb).addEventListener("input", e => { if (e.target.dataset.o === "note") { const l = e.target.closest(".opt").querySelector(".links"); l.innerHTML = (linkify(e.target.value).match(/<a [^>]+>.*?<\/a>/g) || []).join(""); } });
-      $("#opts", sb).addEventListener("change", e => { readOpts(); if (e.target.dataset.o === "phone") { const r = e.target.closest(".opt"), o = opts.find(x => x.id === r.dataset.oid), t = document.createElement("div"); t.innerHTML = optRow(o); r.querySelector(".acts").replaceWith(t.querySelector(".acts")); } const c = cheapest(); $$(".opt", sb).forEach(r => { const t = r.querySelector(".tag.urg"); if (t) t.remove(); if (r.dataset.oid === c) r.insertAdjacentHTML("afterbegin", `<span class="tag urg" style="background:var(--accT);color:var(--acc)">הכי זול</span>`); }); });
+      $("#o_add", sb).onclick = () => { if (!wait()) editVendor(null, { section: SN[i.section] ? i.section : "other", task: i.id }); };
       $("#opts", sb).addEventListener("click", e => {
-        const r = e.target.closest(".opt"); if (!r) return;
-        if (e.target.closest("[data-odel]")) { readOpts(); opts = opts.filter(o => o.id !== r.dataset.oid); drawOpts(); return; }
-        if (e.target.closest("[data-pick]")) {
-          if (wait()) return;
-          const list = readOpts(), o = opts.find(x => x.id === r.dataset.oid); if (!o || !o.name) return toast("קודם ממלאים שם");
-          list.forEach(x => { x.chosen = x.id === o.id; });
-          DB.updItem(S.bid, i.id, { opts: list, done: true, doneAt: Date.now(), remAt: null });
-          const cl = S.items.find(x => x.id === C.close);
-          if (cl) DB.updItem(S.bid, cl.id, { ans: Object.assign({}, ansOf(cl), { name: o.name }, o.phone ? { phone: o.phone } : {}, typeof o.price === "number" ? { price: o.price } : {}), done: true, doneAt: Date.now(), remAt: null });
-          closeSheet(); toast(`נבחר: ${o.name}. הפרטים נשמרו`);
-        }
+        const r = e.target.closest(".vrow"); if (!r) return; const v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (!v) return;
+        if (e.target.closest("[data-vopen]")) return editVendor(v);
+        if (e.target.closest("[data-vpick]")) { if (wait()) return; chooseVendor(v, i); closeSheet(); toast(`נבחר: ${v.name}. הפרטים נשמרו`); }
       });
     }
     $$(".seg", sb).forEach(g => g.onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return;
@@ -727,7 +752,7 @@ function editItem(i, asking) {
       const nowDone = stDone && !i.done ? true : A.q && !i.done && ans[A.f[0][0]] && pick.st === "todo" ? true : null;
       const reopen = i.done && stOpen && pick.st !== stOf(i);
       const ra = nowDone || (i.done && !reopen) ? null : remAtOf(Object.assign({}, n, { done: false }));
-      DB.updItem(S.bid, i.id, { ...(C ? { opts: readOpts() } : {}), ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), ...(reopen ? { done: false, doneAt: null } : {}), st: stOpen ? pick.st : (ST[i.st] ? i.st : "todo"), wait: pick.st === "waiting" ? ($("#f_wait", sb).value.trim().slice(0, 200) || null) : null, title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
+      DB.updItem(S.bid, i.id, { ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), ...(reopen ? { done: false, doneAt: null } : {}), st: stOpen ? pick.st : (ST[i.st] ? i.st : "todo"), wait: pick.st === "waiting" ? ($("#f_wait", sb).value.trim().slice(0, 200) || null) : null, title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
       closeSheet(); toast(nowDone ? "נשמר והמשימה בוצעה" : "נשמר");
     };
     if (asking) setTimeout(() => { const f = $("[data-ans]", sb); if (f) f.focus(); }, 320);
@@ -735,35 +760,98 @@ function editItem(i, asking) {
     $("#f_x", sb).onclick = () => { closeSheet(); const keep = Object.assign({}, i); delete keep.id; DB.delItem(S.bid, i.id); toast("נמחק", "ביטול", () => DB.addItem(S.bid, keep)); };
   });
 }
+// choosing a vendor: it is closed, its comparison task is done, and the task that closes the deal is filled
+function chooseVendor(v, task) {
+  DB.updVendor(S.bid, v.id, { status: "closed" });
+  const t = task || S.items.find(x => x.id === v.task); if (t && !t.done) DB.updItem(S.bid, t.id, { done: true, doneAt: Date.now(), remAt: null });
+  const cl = S.items.find(x => x.id === CLOSE_BY_SEC[v.section]);
+  if (cl) DB.updItem(S.bid, cl.id, { ans: Object.assign({}, ansOf(cl), { name: v.name }, v.phone ? { phone: v.phone } : {}, num(v.price) != null ? { price: v.price } : {}), done: true, doneAt: cl.doneAt || Date.now(), remAt: null });
+}
+function editVendor(v, preset) {
+  const isNew = !v; v = v ? JSON.parse(JSON.stringify(v)) : Object.assign({ name: "", section: "other", status: "quote", price: null, phone: "", email: "", incl: "", note: "", payments: [] }, preset || {});
+  let pays = paysOf(v).map(p => Object.assign({}, p));
+  sheet(isNew ? "ספק חדש" : (v.name || "ספק"), sb => {
+    sb.innerHTML = `
+      <div class="fld"><label for="v_n">שם הספק</label><input class="inp" id="v_n" value="${esc(v.name || "")}" autocomplete="off"></div>
+      <div class="fld"><span class="lb">איפה זה עומד</span><div class="seg" id="v_st">${Object.entries(VS).map(([k, n]) => `<button class="chip${(v.status || "quote") === k ? " on" : ""}" data-k="${k}" aria-pressed="${(v.status || "quote") === k}">${n}</button>`).join("")}</div></div>
+      <div class="two"><div class="fld"><label for="v_p">מחיר</label><input class="inp num" id="v_p" inputmode="decimal" value="${esc(num(v.price) ?? "")}" autocomplete="off"></div><div class="fld"><label for="v_sec">נושא</label><select class="inp" id="v_sec">${SEC.map(([k, n]) => `<option value="${k}"${v.section === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></div></div>
+      <div class="two"><div class="fld"><label for="v_ph">טלפון</label><input class="inp" id="v_ph" type="tel" inputmode="tel" value="${esc(v.phone || "")}" autocomplete="off"></div><div class="fld"><label for="v_em">מייל</label><input class="inp" id="v_em" type="email" inputmode="email" value="${esc(v.email || "")}" autocomplete="off" dir="ltr"></div></div>
+      <div class="vcontact" id="v_ct"></div>
+      <div class="fld"><label for="v_in">מה כלול</label><textarea class="inp" id="v_in" rows="2" placeholder="למשל: 8 שעות, אלבום, מגנטים">${esc(v.incl || "")}</textarea></div>
+      <div class="fld"><label for="v_no">הערות</label><textarea class="inp" id="v_no" rows="2" placeholder="אפשר להדביק קישור">${esc(v.note || "")}</textarea><div class="links" id="v_lk"></div></div>
+      <div class="fld"><span class="lb">מקדמה ותשלומים</span><div id="v_pays"></div><button class="btn sec wide" id="v_pa">${IC.plus}הוספת תשלום</button><p class="hint" style="margin:0">ערב לפני כל תשלום שלא סומן כשולם תגיע התראה לשניכם.</p></div>
+      <button class="btn wide" id="v_s">שמירה</button>
+      ${isNew ? "" : `<div class="acts"><button class="btn quiet" id="v_x" style="color:var(--late)">${IC.trash}מחיקת הספק</button></div>`}`;
+    let st = v.status || "quote";
+    $("#v_st", sb).onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; st = b.dataset.k; $$("[data-k]", $("#v_st", sb)).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); };
+    const contact = () => { const ph = $("#v_ph", sb).value.trim(), em = $("#v_em", sb).value.trim(); $("#v_ct", sb).innerHTML = (waNum(ph) ? `<a class="btn sec" href="tel:${esc(ph.replace(/[^\d+]/g, ""))}">${IC.phone}חיוג</a><a class="btn sec" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener">${IC.chat}וואטסאפ</a>` : "") + (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) ? `<a class="btn sec" href="mailto:${esc(em)}">${IC.link}מייל</a>` : ""); };
+    const links = () => { $("#v_lk", sb).innerHTML = (linkify($("#v_no", sb).value).match(/<a [^>]+>.*?<\/a>/g) || []).join(""); };
+    const payRow = p => `<div class="pay${p.paid ? " paid" : ""}" data-pid="${esc(p.id)}"><button class="ck" data-pp aria-label="${p.paid ? "בטל סימון שולם" : "סמן כשולם"}"><span>${p.paid ? IC.check : ""}</span></button>
+        <input class="inp" data-pf="label" value="${esc(p.label || "")}" placeholder="מקדמה" aria-label="על מה"><input class="inp num" data-pf="amount" inputmode="decimal" value="${esc(num(p.amount) ?? "")}" placeholder="סכום" aria-label="סכום"><input class="inp" data-pf="due" type="date" value="${esc(p.due || "")}" aria-label="מתי"><button class="ibtn" data-pd aria-label="מחיקת התשלום" style="color:var(--late)">${IC.trash}</button></div>`;
+    const readPays = () => { $$(".pay", sb).forEach(r => { const p = pays.find(x => x.id === r.dataset.pid); if (!p) return; p.label = $("[data-pf=label]", r).value.trim(); p.amount = toNum($("[data-pf=amount]", r).value); p.due = $("[data-pf=due]", r).value || null; }); return pays.filter(p => p.amount || p.label); };
+    const drawPays = () => { $("#v_pays", sb).innerHTML = pays.length ? pays.map(payRow).join("") : `<p class="hint" style="margin:0">עוד אין תשלומים.</p>`; };
+    contact(); links(); drawPays();
+    $("#v_ph", sb).oninput = contact; $("#v_em", sb).oninput = contact; $("#v_no", sb).oninput = links;
+    $("#v_pa", sb).onclick = () => { readPays(); pays.push({ id: rnd(6), label: pays.length ? "" : "מקדמה", amount: null, due: null, paid: false }); drawPays(); const r = $$(".pay", sb).pop(); r && $("[data-pf=amount]", r).focus(); };
+    $("#v_pays", sb).onclick = e => { const r = e.target.closest(".pay"); if (!r) return; const p = pays.find(x => x.id === r.dataset.pid); readPays();
+      if (e.target.closest("[data-pd]")) { pays = pays.filter(x => x !== p); drawPays(); }
+      else if (e.target.closest("[data-pp]")) { p.paid = !p.paid; p.paidAt = p.paid ? Date.now() : null; drawPays(); } };
+    $("#v_s", sb).onclick = () => {
+      if (wait()) return;
+      const name = $("#v_n", sb).value.trim(); if (!name) { toast("צריך שם לספק"); $("#v_n", sb).focus(); return; }
+      const o = { name: name.slice(0, 120), status: st, price: toNum($("#v_p", sb).value), section: $("#v_sec", sb).value, phone: $("#v_ph", sb).value.trim().slice(0, 40), email: $("#v_em", sb).value.trim().slice(0, 120), incl: $("#v_in", sb).value.trim().slice(0, 600), note: $("#v_no", sb).value.trim().slice(0, 800), payments: readPays().map(p => ({ id: p.id, label: (p.label || "").slice(0, 60), amount: p.amount, due: p.due, paid: !!p.paid, paidAt: p.paidAt || null })) };
+      let id = v.id;
+      if (isNew) id = DB.addVendor(S.bid, Object.assign(o, { task: v.task || null, at: Date.now(), by: S.user.uid }));
+      else DB.updVendor(S.bid, id, o);
+      if (st === "closed" && (isNew || v.status !== "closed")) chooseVendor(Object.assign({}, v, o, { id }));
+      closeSheet(); toast(st === "closed" && v.status !== "closed" ? "נשמר וסומן כסגור" : "נשמר");
+    };
+    const x = $("#v_x", sb); if (x) x.onclick = () => { closeSheet(); const keep = Object.assign({}, v); delete keep.id; DB.delVendor(S.bid, v.id); toast("הספק נמחק", "ביטול", () => DB.addVendor(S.bid, keep)); };
+  });
+}
 // everything that was filled in, in one clear place, by the notebook's order
 function infoRows() {
   return SEC.map(([sk, sn]) => [sn, S.items.filter(i => (SN[i.section] ? i.section : "other") === sk && (filled(i) || optsOf(i).length)).sort((x, y) => (y.before ?? -1e4) - (x.before ?? -1e4))]).filter(([, g]) => g.length);
 }
 function infoHtml() {
-  const W = S.board.wedding, groups = infoRows();
-  const prices = S.items.filter(i => typeof ansOf(i).price === "number");
-  const total = prices.reduce((s, i) => s + ansOf(i).price, 0);
-  let h = `<div class="ibox"><div class="irow"><span class="il">תאריך החתונה</span><b class="num">${W ? esc(new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W))) : "עוד לא נקבע"}</b></div>${prices.length ? `<div class="irow"><span class="il">סך הכל הוצאות שמולאו</span><b class="num">${money(total)}</b></div>` : ""}</div>`;
-  if (!groups.length) return h + `<p class="empty" style="margin-top:16px">כשממלאים משימה מהמחברת, למשל מי הרב והטלפון שלו, הפרטים מופיעים כאן מסודרים.</p>`;
-  h += groups.map(([sn, g]) => `<h2 class="sec">${esc(sn)}</h2><div class="list">${g.map(i => { const A = askOf(i), v = ansOf(i);
+  const W = S.board.wedding, groups = infoRows().map(([sn, g]) => [sn, g.filter(filled)]).filter(([, g]) => g.length), M = moneyStats(), T = today();
+  const pct = M.budget ? Math.min(100, Math.round(M.committed / M.budget * 100)) : 0;
+  let h = `<div class="ibox money"><div class="irow"><span class="il">תאריך החתונה</span><b class="num">${W ? esc(new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W))) : "עוד לא נקבע"}</b></div>
+    <div class="irow"><span class="il">תקציב</span><button class="mbtn num" id="bud">${M.budget != null ? money(M.budget) : "קביעת תקציב"}${IC.edit}</button></div>
+    ${M.budget ? `<div class="bar2" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ""}
+    <div class="mgrid"><div><span class="il">נסגר</span><b class="num">${money(M.committed)}</b></div><div><span class="il">שולם</span><b class="num">${money(M.paid)}</b></div><div><span class="il">נשאר לשלם</span><b class="num">${money(M.left)}</b></div>${M.free != null ? `<div><span class="il">נשאר בתקציב</span><b class="num${M.free < 0 ? " over" : ""}">${money(M.free)}</b></div>` : ""}</div></div>`;
+  if (M.upcoming.length) h += `<h2 class="sec">תשלומים קרובים <small class="num">${M.upcoming.length}</small></h2><div class="list">${M.upcoming.slice(0, 8).map(({ v, p }) => `<div class="prow${p.due && p.due < T ? " late" : ""}" data-vid="${esc(v.id)}" data-pid="${esc(p.id)}"><button class="ck" data-paynow aria-label="סמן כשולם: ${esc(v.name)}"><span></span></button><button class="pmain" data-vopen><b class="num">${money(p.amount)}</b><span>${esc(v.name)}${p.label ? " · " + esc(p.label) : ""}</span></button><span class="tag num${p.due && p.due < T ? " late" : ""}">${p.due ? esc(fmtD(p.due)) : "בלי תאריך"}</span></div>`).join("")}</div>`;
+  const V = S.vendors || [], bySec = SEC.map(([k, n]) => [k, n, V.filter(v => (SN[v.section] ? v.section : "other") === k)]).filter(([, , g]) => g.length);
+  h += `<h2 class="sec">ספקים <small class="num">${V.length}</small></h2>`;
+  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh">${esc(n)}</div>${g.sort((x, y) => (x.status === "closed" ? 0 : x.status === "dropped" ? 2 : 1) - (y.status === "closed" ? 0 : y.status === "dropped" ? 2 : 1) || (num(x.price) ?? 1e12) - (num(y.price) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
+      return `<div class="icard vcard${v.status === "dropped" ? " drop" : ""}" data-vid="${esc(v.id)}"><button class="ih" data-vopen><span>${esc(v.name || "בלי שם")}</span><span class="tag vs-${esc(v.status || "quote")}">${esc(VS[v.status] || VS.quote)}</span></button>
+        ${num(v.price) != null ? `<div class="irow"><span class="il">מחיר</span><b class="num">${money(v.price)}${ps.length ? ` <small class="il">· שולם ${money(pd)}</small>` : ""}</b></div>` : ""}
+        ${v.phone ? `<div class="irow"><span class="il">טלפון</span><span class="iph"><a class="num" href="tel:${esc(String(v.phone).replace(/[^\d+]/g, ""))}">${esc(v.phone)}</a>${waNum(v.phone) ? `<a class="ibtn sm" href="https://wa.me/${waNum(v.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(v.name)}">${IC.chat}</a>` : ""}</span></div>` : ""}
+        ${v.email ? `<div class="irow"><span class="il">מייל</span><a class="num" dir="ltr" href="mailto:${esc(v.email)}">${esc(v.email)}</a></div>` : ""}
+        ${v.incl ? `<div class="irow"><span class="il">מה כלול</span><b>${esc(v.incl)}</b></div>` : ""}
+        ${v.note ? `<div class="irow"><span class="il">הערות</span><b>${linkify(v.note)}</b></div>` : ""}</div>`; }).join("")}</div>`).join("") : `<p class="empty">עוד אין ספקים. מוסיפים כאן, או מתוך משימות ההשוואה במחברת.</p>`;
+  h += `<button class="btn sec wide" id="vadd" style="margin-top:12px">${IC.plus}הוספת ספק</button>`;
+  if (groups.length) h += `<h2 class="sec">אנשי קשר ופרטים</h2>` + groups.map(([sn, g]) => `<div class="vgroup"><div class="vgh">${esc(sn)}</div>${g.map(i => { const A = askOf(i), v = ansOf(i);
     const lines = A.f.filter(([k]) => v[k]).map(([k, l, t]) => `<div class="irow"><span class="il">${esc(l)}</span>${t === "p" ? `<span class="iph"><a class="num" href="tel:${esc(String(v[k]).replace(/[^\d+]/g, ""))}">${esc(v[k])}</a>${waNum(v[k]) ? `<a class="ibtn sm" href="https://wa.me/${waNum(v[k])}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(l)}">${IC.chat}</a>` : ""}</span>` : `<b class="${t === "m" || t === "d" || t === "h" ? "num" : ""}">${k === "note" ? linkify(v[k]) : esc(fmtAns(t, v[k]))}</b>`}</div>`).join("");
-    const os = optsOf(i), tbl = os.length ? `<div class="scroll"><table class="otbl"><thead><tr><th>שם</th><th>מחיר</th><th>טלפון</th><th>הערות</th></tr></thead><tbody>${os.map(o => `<tr${o.chosen ? ' class="chosen"' : ""}><td><b>${esc(o.name || "")}</b>${o.chosen ? ' <span class="tag ans">נבחר</span>' : ""}</td><td class="num">${typeof o.price === "number" ? money(o.price) : esc(o.price || "")}</td><td>${o.phone ? `<a class="num" href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a>` : ""}</td><td>${linkify(o.note || "")}</td></tr>`).join("")}</tbody></table></div>` : "";
-    return `<div class="icard"><button class="ih" data-a="edit" data-id="${esc(i.id)}">${esc(A.q ? A.role : i.title)}${IC.edit}</button>${lines}${tbl}</div>`; }).join("")}</div>`).join("");
+    return `<div class="icard"><button class="ih" data-a="edit" data-id="${esc(i.id)}">${esc(A.q ? A.role : i.title)}${IC.edit}</button>${lines}</div>`; }).join("")}</div>`).join("");
   return h + `<button class="btn sec wide" id="wai" style="margin-top:16px">${IC.chat}שליחת כל הפרטים בוואטסאפ</button>`;
 }
 function infoText() {
-  const W = S.board.wedding;
+  const W = S.board.wedding, M = moneyStats();
   let t = "פרטי החתונה" + (W ? " · " + new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W)) : "") + "\n";
-  for (const [sn, g] of infoRows()) {
-    t += "\n*" + sn + "*\n";
+  t += "\n*כסף*\n" + (M.budget != null ? "תקציב: " + money(M.budget) + "\n" : "") + "נסגר: " + money(M.committed) + " · שולם: " + money(M.paid) + " · נשאר לשלם: " + money(M.left) + "\n";
+  if (M.upcoming.length) t += "תשלומים קרובים:\n" + M.upcoming.slice(0, 8).map(({ v, p }) => "   - " + money(p.amount) + " " + v.name + (p.label ? " (" + p.label + ")" : "") + (p.due ? " · " + fmtD(p.due) : "")).join("\n") + "\n";
+  const V = S.vendors || [];
+  if (V.length) { t += "\n*ספקים*\n"; SEC.forEach(([k, n]) => { const g = V.filter(v => (SN[v.section] ? v.section : "other") === k); if (!g.length) return; t += n + ":\n"; g.forEach(v => { t += "   - " + [v.name, VS[v.status] || "", num(v.price) != null ? money(v.price) : "", v.phone, v.incl, v.note].filter(Boolean).join(" · ") + "\n"; }); }); }
+  const rows = infoRows().map(([sn, g]) => [sn, g.filter(filled)]).filter(([, g]) => g.length);
+  if (rows.length) t += "\n*אנשי קשר ופרטים*\n";
+  for (const [sn, g] of rows) {
+    t += sn + ":\n";
     for (const i of g) {
       const A = askOf(i), v = ansOf(i), got = A.f.filter(([k]) => v[k]);
       if (got.length) t += "• " + (A.q ? A.role : i.title) + ": " + got.map(([k, l, ty]) => (A.f[0][0] === k ? "" : l + " ") + fmtAns(ty, v[k])).join(", ") + "\n";
-      const os = optsOf(i); if (os.length) { t += "• " + i.title + ":\n"; os.forEach(o => { t += "   - " + [o.name, typeof o.price === "number" ? money(o.price) : o.price, o.phone, o.note].filter(Boolean).join(" · ") + (o.chosen ? " ✓ נבחר" : "") + "\n"; }); }
     }
   }
-  const prices = S.items.filter(i => typeof ansOf(i).price === "number");
-  if (prices.length) t += "\nסך הכל: " + money(prices.reduce((s, i) => s + ansOf(i).price, 0));
   return t;
 }
 function listText(list, head) { return head + "\n" + list.map(i => `• ${i.title}${i.due ? " (" + fmtD(i.due) + (i.time ? " " + i.time : "") + ")" : ""} · ${pNames(i)}`).join("\n"); }
@@ -809,6 +897,13 @@ function settings(focusDate) {
   });
 }
 
+function editBudget() {
+  sheet("תקציב החתונה", sb => {
+    sb.innerHTML = `<div class="fld"><label for="b_v">כמה אפשר להוציא על הכל</label><input class="inp num" id="b_v" inputmode="decimal" value="${esc(num(S.board.budget) ?? "")}" placeholder="למשל 120000"></div><button class="btn wide" id="b_s">שמירה</button>`;
+    $("#b_s", sb).onclick = () => { DB.updBoard(S.bid, { budget: toNum($("#b_v", sb).value) }); closeSheet(); toast("התקציב נשמר"); };
+    setTimeout(() => $("#b_v", sb).focus(), 300);
+  });
+}
 /* ---------- ideas for improving the app: Muse (or either of you) writes them, you choose what goes to Claude ---------- */
 async function ideasBox(box) {
   let L = [];
