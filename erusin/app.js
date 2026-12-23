@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "28";
+const VERSION = "29";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -356,6 +356,7 @@ addEventListener("appinstalled", () => { const t = $("#instDone"); if (t) t.clas
     const rest = q.toString(); history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + "#/");
   }
 })();
+(function grabMuse() { if (/[?&#]muse=1\b/.test(location.search + location.hash)) { LS.set("muse", 1); history.replaceState(null, "", location.pathname + "#/"); } })();
 (function grabJoin() { const m = /[#&?]j=([a-z0-9]{8,40})/i.exec(location.hash + location.search); if (m) { LS.set("join", m[1]); history.replaceState(null, "", location.pathname + "#/"); } })();
 /* Android: the link opens only in Chrome. In another browser (Samsung's, the one inside WhatsApp...) it moves to Chrome by itself */
 const UA = navigator.userAgent, ANDROID = /Android/i.test(UA);
@@ -445,7 +446,8 @@ function startBoards() {
     const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((x, y) => ((y.members || []).length - (x.members || []).length) || ((x.at || 0) - (y.at || 0)))[0];
     S.board = b; if (S.snapBoard) { S.snapBoard = false; S.bid = null; }
     if (b._pend) { render(); return; } // wait until the server has the new list, then read its items
-    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); moveOpts(); });
+    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); moveOpts();
+        if (LS.get("muse", 0) && !S.museOpen && (b.members || []).length > 1) { S.museOpen = true; LS.del("muse"); setTimeout(museQuick, 500); } });
       if (S.unsubV) S.unsubV(); S.vendors = []; S.vLive = false; S.unsubV = DB.vendors(b.id, vs => { S.vendors = vs; S.vLive = true; render(); moveOpts(); });
       if (S.unsubG) S.unsubG(); S.guests = []; S.unsubG = DB.guests(b.id, gs => { S.guests = gs; render(); });
       if (S.unsubD) S.unsubD(); S.docs = []; S.unsubD = DB.docs(b.id, ds => { S.docs = ds; render(); }); }
@@ -980,7 +982,10 @@ const museMsg = () => `תוסיף לי מחבר מותאם אישית (Custom Co
 סוג: MCP דרך HTTP (streamable HTTP), בקשות POST.
 אימות: מפתח API בכותרת Authorization, בצורה Bearer ואחריו המפתח. כשתבקש את המפתח, אדביק אותו בחלון המאובטח.
 אחרי החיבור תראה לי מה המשימות שלי להיום.`;
-async function aiBox(box) {
+// opened from the link Yaakov sends: the key is made at once, and only the two copies are left to do
+function museQuick() { sheet("חיבור ל-Muse", sb => { sb.innerHTML = `<div class="fld" id="mq"><p class="hint" style="margin:0">מכין את החיבור...</p></div>`; aiBox($("#mq", sb), true); }); }
+const museLink = () => location.origin + location.pathname.replace(/[^/]*$/, "") + "?muse=1";
+async function aiBox(box, auto) {
   const fmt = t => t ? new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(t)) : "עוד לא";
   let ks = [];
   try { ks = await DB.keys(S.user.uid, S.bid); } catch (e) { box.innerHTML = `<span class="lb">חיבור ל-Muse</span><p class="hint" style="margin:0">לא הצלחתי לבדוק את החיבור (${esc(e.code || "")}). אם זה חוזר, צריך להריץ שוב את הסקריפט ב-Cloud Shell.</p>`; return; }
@@ -988,6 +993,9 @@ async function aiBox(box) {
     ? `<p style="margin:0">מחובר. Muse יכול לקרוא, להוסיף ולסמן משימות ברשימה הזאת.</p><p class="hint num" style="margin:0">נוצר ${esc(fmt(ks[0].at))} · שימוש אחרון ${esc(fmt(ks[0].used))}</p><div class="acts"><button class="btn sec" id="ai_cp">העתקת ההודעה ל-Muse</button><button class="btn quiet" id="ai_off" style="color:var(--late)">ביטול החיבור</button></div>`
     : `<p style="margin:0">אפשר לתת ל-Muse גישה לרשימה, כדי לבקש ממנו בצ'אט "מה יש לי היום" או "תוסיף משימה". הגישה היא לרשימה הזאת בלבד, ואפשר לבטל אותה כאן בכל רגע. Meta לא בודקת מחברים שמוסיפים בעצמם.</p><button class="btn sec" id="ai_new">יצירת מפתח חיבור</button>`);
   const cp = (t, ok) => { try { navigator.clipboard.writeText(t).then(() => toast(ok), () => toast("ההעתקה לא הצליחה")); } catch (_) { toast("ההעתקה לא הצליחה"); } };
+  const other = (S.board.members || []).find(u => u !== S.user.uid), oname = other ? (((S.board.memberInfo || {})[other] || {}).name || "").split(" ")[0] || P.wife : P.wife;
+  if (other) box.insertAdjacentHTML("beforeend", `<button class="btn sec wide" id="ai_send">${IC.chat}שליחה ל${esc(oname)}: קישור שמחבר אותה בשתי העתקות</button>`);
+  const sd = $("#ai_send", box); if (sd) sd.onclick = () => openWa(`כדי לחבר את Muse לאפליקציית החתונה שלנו: לוחצים על הקישור, והאפליקציה מכינה הכל. נשאר רק להעתיק ולהדביק פעמיים ב-Muse.\n${museLink()}`);
   const c = $("#ai_cp", box); if (c) c.onclick = () => cp(museMsg(), "ההודעה הועתקה. מדביקים אותה בצ'אט עם Muse");
   const off = $("#ai_off", box); if (off) off.onclick = async () => { if (wait()) return; for (const k of ks) await DB.delKey(k.id).catch(() => {}); toast("החיבור בוטל. Muse כבר לא יכול לגשת לרשימה"); aiBox(box); };
   const nw = $("#ai_new", box); if (nw) nw.onclick = async () => {
@@ -995,13 +1003,14 @@ async function aiBox(box) {
     const key = "wed_" + rnd(40), h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map(x => x.toString(16).padStart(2, "0")).join("");
     try { await DB.addKey(h, { board: S.bid, uid: S.user.uid, at: Date.now() }); } catch (e) { toast(`לא הצלחתי ליצור מפתח (${e.code || ""})`); nw.disabled = false; return; }
     box.innerHTML = `<span class="lb">חיבור ל-Muse</span>
-      <ol class="aisteps"><li>מעתיקים את ההודעה ושולחים אותה ל-Muse בצ'אט.<button class="btn sec wide" id="ai_m">העתקת ההודעה ל-Muse</button></li>
+      <ol class="aisteps"><li>מעתיקים את ההודעה, פותחים את Muse ומדביקים אותה בצ'אט.<button class="btn wide" id="ai_m">העתקת ההודעה ל-Muse</button></li>
       <li>כש-Muse מבקש את המפתח, מעתיקים ומדביקים אותו בחלון שלו.<code class="key num" id="ai_k">${esc(key)}</code><button class="btn sec wide" id="ai_kc">העתקת המפתח</button></li>
       <li>מאשרים את המחבר ב-Muse, וזהו.</li></ol>
       <p class="hint" style="margin:0">המפתח מוצג רק עכשיו. אם הוא הולך לאיבוד, מבטלים ויוצרים חדש. לא שולחים אותו לאף אחד אחר.</p>`;
     $("#ai_m", box).onclick = () => cp(museMsg(), "ההודעה הועתקה");
     $("#ai_kc", box).onclick = () => cp(key, "המפתח הועתק");
   };
+  if (auto && nw) nw.click();
 }
 
 /* ---------- push ---------- */
