@@ -46,6 +46,8 @@ function guestsHtml() {
     <p class="hint num" style="margin:0 0 8px">${sideName("me")} ${st.me} · ${sideName("wife")} ${st.wife} · משותף ${st.both}${st.shuttle ? ` · הסעה ${st.shuttle}` : ""}${st.food ? ` · רגישויות אוכל ${st.food}` : ""}</p></div>`;
   h += guestSources().map(i => { const n = srcLines(i).length; return `<div class="ibox" style="margin-top:12px;padding:12px 14px"><b>${n === 1 ? "שורה אחת" : n + " שורות"} שכתבת במשימה "${esc(i.title)}"</b><p class="hint" style="margin:4px 0 8px">אפשר להעביר אותן לרשימת האורחים. לפני השמירה רואים הכל ומתקנים.</p><button class="btn sec" data-gsrc="${esc(i.id)}">העברה לרשימת האורחים</button></div>`; }).join("");
   h += `<div class="acts" style="margin-top:12px"><button class="btn" id="g_add">${IC.plus}אורח</button>${"contacts" in navigator && "select" in (navigator.contacts || {}) ? `<button class="btn sec" id="g_ct">${IC.users}מאנשי הקשר</button>` : ""}<button class="btn sec" id="g_paste">הדבקת רשימה</button></div>`;
+  h += `<details class="ibox" style="margin-top:12px;padding:10px 14px"${S.gfind ? " open" : ""}><summary style="min-height:32px;display:flex;align-items:center;font-weight:600">חיפוש שם בכל האפליקציה</summary>
+    <input class="inp" id="g_find" placeholder="שם של מוזמן" aria-label="חיפוש שם בכל המשימות, ההערות והספקים" value="${esc(S.gfind || "")}" style="margin-top:8px" autocomplete="off"><div id="g_found">${findHtml(S.gfind)}</div></details>`;
   if (!G.length) return h + `<p class="empty" style="margin-top:14px">עוד אין אורחים. מוסיפים אחד אחד, מאנשי הקשר בטלפון, או מדביקים רשימה (שורה לכל אחד).</p>`;
   const counts = { all: G.length, pending: G.filter(g => !RSVP[g.rsvp] || g.rsvp === "pending" || g.rsvp === "maybe").length, yes: G.filter(g => g.rsvp === "yes").length, no: G.filter(g => g.rsvp === "no").length };
   h += `<div class="who" role="group" aria-label="סינון">${[["all", "הכל"], ["pending", "לא ענו"], ["yes", "מגיעים"], ["no", "לא מגיעים"]].map(([k, n]) => `<button class="chip${f === k ? " on" : ""}" data-gf="${k}" aria-pressed="${f === k}">${n} <span class="num">${counts[k]}</span></button>`).join("")}</div>
@@ -60,6 +62,17 @@ function guestsHtml() {
         ${waNum(g.phone) ? `<a class="ibtn" href="https://wa.me/${waNum(g.phone)}?text=${encodeURIComponent(rsvpMsg(g))}" target="_blank" rel="noopener" aria-label="בקשת אישור הגעה מ${esc(g.name)} בוואטסאפ">${IC.chat}</a>` : ""}</div>`).join("")}</div></div>`;
   }).join("");
   return h + `<button class="btn sec wide" id="g_wa" style="margin-top:14px">${IC.chat}שליחת סיכום האורחים בוואטסאפ</button>`;
+}
+// look for a name in every task (title, notes, answers) and every vendor, to find where something was written
+function findHtml(q) {
+  q = (q || "").trim(); if (q.length < 2) return "";
+  const hits = [], low = q.toLowerCase(), has = t => typeof t === "string" && t.toLowerCase().includes(low), cut = t => { const k = t.toLowerCase().indexOf(low); return (k > 30 ? "..." : "") + t.slice(Math.max(0, k - 30), k + q.length + 40); };
+  (S.items || []).forEach(i => { const where = []; if (has(i.title)) where.push(["בכותרת", i.title]); notesOf(i).forEach(n => has(n.t) && where.push(["בהערה", n.t])); Object.values(i.ans || {}).forEach(v => has(v) && where.push(["בתשובה", v]));
+    if (where.length) hits.push({ id: i.id, kind: "item", title: i.title || "משימה", where: where[0][0], text: cut(where[0][1]), done: i.done }); });
+  (S.vendors || []).forEach(v => { const f = [v.name, v.note, v.incl].find(has); if (f) hits.push({ id: v.id, kind: "vendor", title: v.name || "ספק", where: "בספקים", text: cut(f) }); });
+  (S.guests || []).forEach(g => { if (has(g.name) || has(g.group)) hits.push({ id: g.id, kind: "guest", title: g.name, where: "ברשימת האורחים", text: g.group || "" }); });
+  if (!hits.length) return `<p class="hint" style="margin:8px 0 0">"${esc(q)}" לא כתוב באף משימה, הערה, ספק או אורח ברשימה הזו.</p>`;
+  return `<p class="hint num" style="margin:8px 0 6px">${hits.length === 1 ? "נמצא מקום אחד" : "נמצאו " + hits.length + " מקומות"}</p><div class="list">${hits.slice(0, 30).map(x => `<button class="drow" data-find="${x.kind}:${esc(x.id)}"><span class="dbody"><b>${esc(x.title)}</b><span>${esc(x.where)}${x.done ? " · בוצעה" : ""}${x.text ? ": " + esc(x.text) : ""}</span></span></button>`).join("")}</div>`;
 }
 function rsvpMsg(g) {
   const W = S.board.wedding, d = W ? new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long" }).format(parse(W)) : "";
@@ -104,6 +117,7 @@ function docsHtml() {
 /* ---------- clicks, typing ---------- */
 function eventInput(e) {
   const id = e.target.id;
+  if (id === "g_find") { S.gfind = e.target.value; const box = $("#g_found"); if (box) box.innerHTML = findHtml(S.gfind); return; }
   if (id === "g_q" || id === "doc_q") {
     const q = e.target.value.trim().toLowerCase(); if (id === "g_q") S.gq = e.target.value;
     $$(id === "g_q" ? ".grow2" : ".drow").forEach(r => r.classList.toggle("hidden", !!q && !r.dataset.q.includes(q)));
@@ -122,6 +136,10 @@ function eventClick(e) {
   if (hit("#g_ct")) { pickContacts(); return true; }
   if (hit("#g_commit")) { numSheet("התחייבות לאולם", "כמה אורחים התחייבתם מול האולם", S.board.guestCommit, n => DB.updBoard(S.bid, { guestCommit: n })); return true; }
   if (hit("#g_wa")) { const s = guestStats(); openWa(`אורחים לחתונה\nמוזמנים: ${s.invited}\nאישרו: ${s.yes}\nלא ענו או אולי: ${s.pending + s.maybe}\nלא מגיעים: ${s.no}${s.commit ? "\nהתחייבות לאולם: " + s.commit : ""}${s.shuttle ? "\nהסעה: " + s.shuttle : ""}\n${sideName("me")}: ${s.me} · ${sideName("wife")}: ${s.wife} · משותף: ${s.both}`); return true; }
+  const fd = hit("[data-find]"); if (fd) { const [k, id] = fd.dataset.find.split(/:(.*)/s);
+    if (k === "item") { const it = (S.items || []).find(i => i.id === id); if (it) editItem(it); }
+    else if (k === "vendor") { const v = (S.vendors || []).find(x => x.id === id); if (v && typeof editVendor === "function") editVendor(v); }
+    else { const g = guestsAll().find(x => x.id === id); if (g) editGuest(g); } return true; }
   const gf = hit("[data-gf]"); if (gf) { S.gf = gf.dataset.gf; draw(); return true; }
   const go = hit("[data-gopen]"); if (go) { const g = guestsAll().find(x => x.id === go.closest("[data-gid]").dataset.gid); if (g) editGuest(g); return true; }
   if (hit("#t_add")) { const T = tablesAll(); saveTables([...T, { id: rnd(6), name: "שולחן " + (T.length + 1), size: 12 }]); return true; }
