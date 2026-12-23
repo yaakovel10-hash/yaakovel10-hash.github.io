@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "31";
+const VERSION = "32";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -148,7 +148,7 @@ const IC = {
   out: ic('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>'),
   google: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.6z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.2 13.6a6 6 0 0 1 0-3.8V7.1H2.7a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.9.5 4 1.6l3-3A10 10 0 0 0 2.7 7.1l3.5 2.7C7 7.6 9.3 5.9 12 5.9z"/></svg>'
 };
-const RINGS = (cls = "rings") => `<svg class="${cls}" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg>`;
+const RINGS = (cls = "rings") => `<svg class="${cls}" viewBox="0 0 150 110" aria-hidden="true"><circle cx="60" cy="66" r="32" fill="none" stroke="#B48F5F" stroke-width="2.5"/><circle cx="92" cy="66" r="32" fill="none" stroke="#CDBFA6" stroke-width="2.5"/><path d="M92 20l7 8-7 8-7-8z" fill="none" stroke="#B48F5F" stroke-width="2"/></svg>`;
 
 /* ---------- data: Firebase ---------- */
 // a refusal from the server says at which step, so a screenshot tells what to fix
@@ -340,7 +340,7 @@ function wordSort(text, ev) {
 }
 
 /* ---------- state ---------- */
-const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "info", "event"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", sort: LS.get("sort", "time") === "pri" ? "pri" : "time", unsubItems: null };
+const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: "home", ev: LS.get("ev", "all"), who: "all", range: "today", sort: LS.get("sort", "time") === "pri" ? "pri" : "time", unsubItems: null };
 const meInfo = () => ({ n: S.user ? S.user.name : "", p: S.user ? S.user.photo : "" });
 const isStandalone = () => DEMO || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true;
 const app = $("#app");
@@ -396,8 +396,8 @@ function closeSheet(now) {
   if (now) return done();
   sh.style.transform = ""; sh.classList.add("out"); sd && sd.classList.add("out"); setTimeout(done, 260);
 }
-addEventListener("keydown", e => { if (e.key === "Escape") { if (S.sortOpen || S.whoOpen) { const w = S.whoOpen; S.sortOpen = S.whoOpen = false; draw(); const b = $(w ? "#whob" : "#sortb"); b && b.focus(); } else closeSheet(); } });
-document.addEventListener("click", e => { if ((S.sortOpen || S.whoOpen) && !e.target.closest(".sortrow")) { S.sortOpen = S.whoOpen = false; draw(); } }, true);
+addEventListener("keydown", e => { if (e.key === "Escape") { if (S.sortOpen || S.whoOpen || S.evOpen) { const w = S.whoOpen ? "#whob" : S.evOpen ? "#evb" : "#sortb"; S.sortOpen = S.whoOpen = S.evOpen = false; draw(); const b = $(w); b && b.focus(); } else closeSheet(); } });
+document.addEventListener("click", e => { if ((S.sortOpen || S.whoOpen || S.evOpen) && !e.target.closest(".sortrow")) { S.sortOpen = S.whoOpen = S.evOpen = false; draw(); } }, true);
 function screen(html) { app.innerHTML = ""; const s = el(`<div class="scr">${html}</div>`); app.append(s); return s; }
 
 /* ---------- gate (add to the Home screen first), login ---------- */
@@ -561,25 +561,19 @@ let rafR = 0;
 function render() { if (rafR) return; rafR = requestAnimationFrame(() => { rafR = 0; draw(); }); }
 function shell() {
   const s = screen(`
-    <header class="top">${RINGS("rg")}<div class="wrap">
-      <div class="hrow"><h1>חתונה</h1><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button></div>
-      <p class="prog num" id="prog"></p>
-      <div class="bar" aria-hidden="true"><i id="barI"></i></div>
-      <div class="evs" role="group" aria-label="אירוע">${[["all", "הכל"], ["engagement", "אירוסין"], ["wedding", "חתונה"]].map(([k, v]) => `<button class="chip" data-ev="${k}">${v}</button>`).join("")}</div>
-    </div></header>
+    <header class="top"><div class="wrap"><span></span><div class="mono" aria-label="חתונה">${esc(P.me[0] || "")}<i>&amp;</i>${esc(P.wife[0] || "")}</div><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button><p class="prog num" id="prog"></p></div></header>
     <div class="alert hidden" id="alert" role="status"><div class="wrap">${IC.bell}<span id="alertT"></span></div></div>
-    <section class="wrap compose">
+    <section class="wrap compose" id="compose">
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
       <p class="hint" id="st" role="status"></p>
     </section>
-    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["info", "ספקים וכסף"], ["event", "האירוע"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
+    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${HTABS.map(([k, v, ic]) => `<button role="tab" data-v="${k}">${HIC[ic]}<span>${v}</span></button>`).join("")}</div></nav>
     <main class="wrap" id="view"></main>`);
   const inp = $("#inp", s); inp.value = LS.get("share", "") || LS.get("draft", ""); LS.del("share"); grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
   $("#go", s).onclick = submit;
   inp.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); });
-  $$("[data-ev]", s).forEach(b => b.onclick = () => { S.ev = b.dataset.ev; LS.set("ev", S.ev); draw(); });
-  $$("[data-v]", s).forEach(b => b.onclick = () => { if (S.view === b.dataset.v) return; S.view = b.dataset.v; LS.set("view", S.view); draw(); window.scrollTo(0, Math.min(scrollY, $("nav.tabs").offsetTop)); });
+  $$("[data-v]", s).forEach(b => b.onclick = () => { if (S.view === b.dataset.v) return; S.view = b.dataset.v; LS.set("view", S.view); draw(); window.scrollTo(0, 0); });
   $("#set", s).onclick = () => { if (!wait()) settings(); };
   bindView($("#view", s));
   S.seen = null; S.lastH = null;
@@ -593,8 +587,8 @@ function draw() {
   const late = open.filter(i => i.due && i.due < T), now = open.filter(i => i.due === T);
   const done = L.filter(i => i.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0, W = S.board.wedding, dd = W ? diffDays(W) : null;
   setText($("#prog"), (S.offline && S.live ? "אין חיבור לשרת, מוצג מה ששמור · " : !S.live && !DEMO ? "מתחבר... · " : "") + (W ? (dd > 0 ? `עוד ${dd} ימים לחתונה · ` : dd === 0 ? "היום החתונה · " : "") : "") + (L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"));
-  const bi = $("#barI"); if (bi.style.width !== pct + "%") bi.style.width = pct + "%";
-  $$("[data-ev]").forEach(b => { const on = b.dataset.ev === S.ev; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  const bi = $("#barI"); if (bi && bi.style.width !== pct + "%") bi.style.width = pct + "%";
+  $("#compose").classList.toggle("hidden", !["home", "today", "book"].includes(S.view));
   $$("[data-v]").forEach(b => { b.setAttribute("aria-selected", b.dataset.v === S.view); if (b.dataset.v === S.view && S.tabSeen !== S.view) { S.tabSeen = S.view; try { b.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {} } });
   $("#alert").classList.toggle("hidden", !(late.length || now.length));
   setText($("#alertT"), [now.length ? `${now.length} להיום` : "", late.length ? `${late.length} באיחור` : ""].filter(Boolean).join(" · "));
@@ -650,6 +644,8 @@ function drawView(L, open, late, now) {
     const groups = SEC.map(([k, n]) => [k, n, LP.filter(i => (SN[i.section] ? i.section : "other") === k).sort(ord)]).filter(([, , g]) => g.length);
     h = `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
       + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">${S.who !== "all" && L.length ? "אין משימות של " + esc(P[S.who]) : "המחברת נטענת..."}</p>`);
+  } else if (S.view === "home") {
+    h = homeHtml();
   } else if (S.view === "event") {
     h = eventHtml();
   } else if (S.view === "info") {
@@ -659,11 +655,13 @@ function drawView(L, open, late, now) {
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => hasP(i, p)), "אין כלום כרגע")).join("");
   }
   if (S.view === "today") h = todayCard(open) + h;
-  if (S.view !== "info" && S.view !== "event") {
+  if (S.view === "today" || S.view === "book") {
     const menu = (open, label, items) => open ? `<div class="menu" role="menu" aria-label="${label}">${items.map(([attr, k, n, on, c]) => `<button role="menuitemradio" aria-checked="${on}" ${attr}="${k}">${on ? IC.check : '<span class="i"></span>'}${esc(n)}${c != null ? ` <span class="num mc">${c}</span>` : ""}</button>`).join("")}</div>` : "";
     const sortB = `<span class="mwrap"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${menu(S.sortOpen, "מיון", [["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => ["data-sort", k, n, S.sort === k]))}</span>`;
     const whoB = S.view === "book" ? `<span class="mwrap"><button class="chip sortb${S.who !== "all" ? " on" : ""}" id="whob" aria-haspopup="menu" aria-expanded="${!!S.whoOpen}">${IC.users}${S.who === "all" ? "לפי אדם" : esc(P[S.who])}</button>${menu(S.whoOpen, "של מי", [["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => ["data-who", k, n, S.who === k, c]))}</span>` : "";
-    h = `<div class="sortrow">${sortB}${whoB}</div>` + h;
+    const EVN = { all: "כל האירועים", engagement: "אירוסין", wedding: "חתונה" };
+    const evB = `<span class="mwrap"><button class="chip sortb${S.ev !== "all" ? " on" : ""}" id="evb" aria-haspopup="menu" aria-expanded="${!!S.evOpen}">${IC.cal}${S.ev === "all" ? "אירוע" : EVN[S.ev]}</button>${menu(S.evOpen, "אירוע", Object.entries(EVN).map(([k, n]) => ["data-ev", k, n, S.ev === k]))}</span>`;
+    h = `<div class="sortrow">${sortB}${whoB}${evB}</div>` + h;
   }
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
   if (S.view !== "today") S.todayList = [...late, ...now];
@@ -677,8 +675,9 @@ function drawView(L, open, late, now) {
 // one set of handlers for the list, bound once
 function bindView(v) {
   v.addEventListener("input", e => { if (S.view === "event" && typeof eventInput === "function") eventInput(e); });
-  v.addEventListener("change", e => { if (S.view === "event" && typeof eventChange === "function") eventChange(e); });
+  v.addEventListener("change", e => { if (S.view === "event" && typeof eventChange === "function") eventChange(e); if (S.view === "home") homeChange(e); });
   v.onclick = e => {
+    if (S.view === "home" && homeClick(e)) return;
     if (S.view === "event" && typeof eventClick === "function" && eventClick(e)) return;
     if (e.target.closest("#pu")) return enablePush();
     if (e.target.closest("#wai")) return openWa(infoText());
@@ -694,10 +693,12 @@ function bindView(v) {
     const ih = e.target.closest(".ih"); if (ih) { const it = S.items.find(x => x.id === ih.dataset.id); if (it) editItem(it); return; }
     if (e.target.closest("#wd")) { if (!wait()) settings(true); return; }
     if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], S.view === "today" ? ({ today: "מה יש לי היום:", tomorrow: "מה יש לי מחר:", week: "מה יש לי השבוע:", all: "המשימות שלי:" })[S.range] : "מה צריך לעשות היום:"));
-    if (e.target.closest("#whob")) { S.whoOpen = !S.whoOpen; S.sortOpen = false; draw(); if (S.whoOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
+    if (e.target.closest("#evb")) { S.evOpen = !S.evOpen; S.sortOpen = S.whoOpen = false; draw(); return; }
+    const evm = e.target.closest("[data-ev]"); if (evm) { S.ev = evm.dataset.ev; LS.set("ev", S.ev); S.evOpen = false; draw(); const b = $("#evb"); b && b.focus(); return; }
+    if (e.target.closest("#whob")) { S.whoOpen = !S.whoOpen; S.sortOpen = S.evOpen = false; draw(); if (S.whoOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
     const wb = e.target.closest("[data-who]"); if (wb) { S.who = wb.dataset.who; S.whoOpen = false; draw(); const b = $("#whob"); b && b.focus(); return; }
     const rg = e.target.closest("[data-range]"); if (rg) { S.range = rg.dataset.range; draw(); return; }
-    if (e.target.closest("#sortb")) { S.sortOpen = !S.sortOpen; S.whoOpen = false; draw(); if (S.sortOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
+    if (e.target.closest("#sortb")) { S.sortOpen = !S.sortOpen; S.whoOpen = S.evOpen = false; draw(); if (S.sortOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
     const so = e.target.closest("[data-sort]"); if (so) { S.sort = so.dataset.sort; LS.set("sort", S.sort); S.sortOpen = false; draw(); const b = $("#sortb"); b && b.focus(); return; }
     const jump = e.target.closest('a.chip[href^="#s-"]');
     if (jump) { e.preventDefault(); const t = document.getElementById(jump.getAttribute("href").slice(1)); if (t) window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); return; }

@@ -1,0 +1,147 @@
+/* חתונה: מסך הבית. חמישה חלקים, בכל אחד תמונה שלכם וכרטיס שצף עליה:
+   הפרופיל והספירה לאחור, תקציב, יומן, אורחים, סידור שולחנות.
+   נטען לפני app.js ומשתמש בעזרים שלו (S, DB, P, esc, IC...) רק בזמן ריצה. */
+"use strict";
+const PLACES = ["profile", "budget", "cal", "guests", "seat"];
+const HIC = {
+  home: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 4l8.5 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z"/></svg>',
+  tasks: '<svg class="i line" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 2 2 4-4M4 16l2 2 4-4M13 7h7M13 16h7"/></svg>',
+  book: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/></svg>',
+  money: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/></svg>',
+  event: '<svg class="i line" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="14" r="5.5"/><circle cx="15" cy="14" r="5.5"/><path d="m12 4 1.5 2-1.5 1.5L10.5 6z"/></svg>',
+  cam: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  arrow: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  prev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+  next: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
+};
+const HTABS = [["home", "בית", "home"], ["today", "משימות", "tasks"], ["book", "מחברת", "book"], ["info", "ספקים", "money"], ["event", "האירוע", "event"]];
+const fmtLong = d => new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(d));
+
+/* ---------- photos: one per part, small enough to keep with the list ---------- */
+const photoOf = place => (S.docs || []).filter(d => d.kind === "photo" && d.place === place).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+function photoUrl(d) {
+  S.purl = S.purl || {};
+  if (!d) return null;
+  if (S.purl[d.id]) return S.purl[d.id] === "…" ? null : S.purl[d.id];
+  S.purl[d.id] = "…";
+  docBlob(d).then(b => { S.purl[d.id] = URL.createObjectURL(b); if (S.view === "home") draw(); }).catch(() => { delete S.purl[d.id]; });
+  return null;
+}
+async function uploadPhoto(file, place) {
+  if (!/^image\//.test(file.type)) return toast("אפשר להעלות רק תמונה");
+  toast("מעלה את התמונה...");
+  try {
+    const data = await shrinkImage(file), b64 = data.slice(data.indexOf(",") + 1), parts = [];
+    for (let k = 0; k < b64.length; k += PART) parts.push(b64.slice(k, k + PART));
+    const old = (S.docs || []).filter(d => d.kind === "photo" && d.place === place);
+    await DB.addDoc(S.bid, { kind: "photo", place, name: "תמונה", type: "image/jpeg", size: Math.round(b64.length * 0.75), at: Date.now(), by: S.user.uid }, parts);
+    old.forEach(d => DB.delDoc(S.bid, d.id, d.chunks || 1));
+    toast("התמונה נשמרה");
+  } catch (e) { console.warn(e); toast("העלאת התמונה לא הצליחה. נסו שוב"); }
+}
+
+/* ---------- the home screen ---------- */
+function stage(place, card) {
+  const d = photoOf(place), u = photoUrl(d);
+  return `<div class="stage"><div class="photo">${u ? `<img src="${u}" alt=""><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
+    : `${RINGS("ph-art")}<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען..." : "הוספת תמונה"}</button>`}</div><div class="float">${card}</div></div>`;
+}
+const head = (n, title, sub, go, goTo) => `<div class="hh"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span><p>${esc(sub)}</p></div>
+  <button class="hgo" data-go="${goTo}">${esc(go)}${HIC.arrow}</button>`;
+
+function homeHtml() {
+  const B = S.board, W = B.wedding, L = S.items.filter(okEv), done = L.filter(i => i.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0;
+  const dd = W ? diffDays(W) : null;
+  let h = `<input type="file" id="ph_f" accept="image/*" class="hidden">`;
+
+  // 01 profile
+  const av = photoUrl(photoOf("profile"));
+  const ring = `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--soft)" stroke-width="3"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct / 100 * 150.8).toFixed(1)} 151" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="var(--ink2)" font-family="Heebo">${pct}%</text></svg>`;
+  h += `<section class="hsec">${head("01", "הפרופיל שלכם", "השמות, התאריך והספירה לאחור.", "לעריכה", "settings")}${stage("profile", `
+    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? esc(fmtLong(W)) : "עוד לא נקבע תאריך"}</small></div></div>
+    <div class="fdiv"></div>
+    <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>מהמחברת בוצע</span></div></div>`)}</section>`;
+
+  // 02 budget
+  const m = moneyStats(), V = (S.vendors || []).filter(v => v.status === "closed" && num(v.price));
+  const bySec = {}; V.forEach(v => { const k = SN[v.section] || v.name || "אחר"; bySec[k] = (bySec[k] || 0) + num(v.price); });
+  const rows = Object.entries(bySec).sort((a, b) => b[1] - a[1]), tot = rows.reduce((s, [, n]) => s + n, 0);
+  const top = rows.slice(0, 4); if (rows.length > 4) top.push(["אחר", rows.slice(4).reduce((s, [, n]) => s + n, 0)]);
+  const COL = ["var(--gold)", "var(--ink)", "var(--sand)", "var(--stone)", "#C9BFAF"];
+  const total = m.budget != null ? m.budget : m.committed;
+  h += `<section class="hsec">${head("02", "תקציב", "כל ספק, כל מקדמה, עד השקל.", "לספקים וכסף", "info")}${stage("budget", `
+    <div class="blabel">${m.budget != null ? "תקציב כולל" : "סגרתם עד עכשיו"}</div><div class="big num" style="margin-top:4px">${money(total || 0)}</div>
+    ${top.length ? `<div class="stack" aria-hidden="true">${top.map(([, n], k) => `<i style="flex:${n};background:${COL[k]}"></i>`).join("")}</div>
+      <div>${top.map(([name, n], k) => `<div class="brow"><span class="d" style="background:${COL[k]}"></span><span>${esc(name)}</span><span class="p num">${Math.round(n / tot * 100)}%</span></div>`).join("")}</div>`
+    : `<div class="fdiv"></div><p class="blabel" style="margin:0">כשסוגרים ספק עם מחיר, הוא מופיע כאן עם החלק שלו מהתקציב.</p>`}
+    ${m.budget != null && m.committed ? `<div class="fdiv" style="margin-bottom:10px"></div><div class="brow" style="border:0"><span>סגרתם</span><span class="p num" style="margin-inline-start:auto">${money(m.committed)} מתוך ${money(m.budget)}</span></div>` : ""}`)}</section>`;
+
+  // 03 calendar
+  h += `<section class="hsec">${head("03", "יומן", "כל המשימות והתאריכים, במקום אחד.", "למשימות שלי", "today")}${stage("cal", calCard(L))}</section>`;
+
+  // 04 guests
+  const st = guestStats();
+  h += `<section class="hsec">${head("04", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
+    <div class="yn"><div><small>כן</small><span class="big num">${st.yes}</span></div><span class="sep"></span><div><small>לא</small><span class="big num">${st.no}</span></div></div>
+    <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>`
+    : `<div class="big" style="font-size:30px">עוד אין מוזמנים</div><div class="fdiv"></div><div class="blabel">מוסיפים מהטלפון או מדביקים רשימה, ואישורי ההגעה נספרים כאן.</div>`)}</section>`;
+
+  // 05 seating
+  h += `<section class="hsec">${head("05", "סידור שולחנות", "מי יושב ליד מי.", "להושבה", "seat")}${stage("seat", seatCard())}</section>`;
+  return h;
+}
+
+function calCard(L) {
+  const T = today(), base = parse(T); base.setDate(1); base.setMonth(base.getMonth() + (S.calM || 0));
+  const y = base.getFullYear(), mo = base.getMonth(), first = new Date(y, mo, 1).getDay(), dim = new Date(y, mo + 1, 0).getDate(), prevDim = new Date(y, mo, 0).getDate();
+  const key = d => `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const dues = new Set(L.filter(i => !i.done && i.due).map(i => i.due));
+  let cells = ["א", "ב", "ג", "ד", "ה", "ו", "ש"].map(d => `<span class="dw">${d}</span>`).join("");
+  for (let k = 0; k < first; k++) cells += `<span class="dd out num">${prevDim - first + k + 1}</span>`;
+  for (let d = 1; d <= dim; d++) { const k = key(d); cells += `<span class="dd num${k === T ? " td" : ""}${dues.has(k) ? " has" : ""}${k === S.board.wedding ? " wd" : ""}"${k === S.board.wedding ? ' aria-label="יום החתונה"' : ""}><b>${d}</b></span>`; }
+  const tail = (7 - (first + dim) % 7) % 7; for (let k = 1; k <= tail; k++) cells += `<span class="dd out num">${k}</span>`;
+  const up = L.filter(i => !i.done && i.due && i.due >= T).sort((a, b) => (a.due + (a.time || "99")) < (b.due + (b.time || "99")) ? -1 : 1).slice(0, 2);
+  const when = i => i.due === T ? (i.time || "היום") : i.due === addDays(T, 1) ? (i.time ? "מחר " + i.time : "מחר") : new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric" }).format(parse(i.due));
+  return `<div class="cdn" style="align-items:center"><div class="calh">${esc(new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" }).format(base))}</div>
+      <span style="display:flex"><button class="ibtn" data-cm="-1" aria-label="החודש הקודם">${HIC.prev}</button><button class="ibtn" data-cm="1" aria-label="החודש הבא">${HIC.next}</button></span></div>
+    <div class="cal">${cells}</div><div class="fdiv"></div>
+    <div class="nexts">${up.length ? up.map(i => `<div class="next"><span class="num">${esc(when(i))}</span><span>${esc(i.title)}</span></div>`).join("") : `<div class="blabel">אין משימות עם תאריך קדימה</div>`}</div>`;
+}
+
+// up to three tables drawn as a floor plan: a seat for each place, filled by who sits there
+function seatCard() {
+  const T = tablesAll(), G = guestsAll().filter(g => g.rsvp !== "no"), total = G.reduce((s, g) => s + gN(g), 0);
+  const seated = G.filter(g => g.table && T.some(t => t.id === g.table)).reduce((s, g) => s + gN(g), 0);
+  const show = (T.length ? T : [{ id: "a", name: "שולחן 1", size: 8 }, { id: "b", name: "שולחן 2", size: 8 }, { id: "c", name: "שולחן 3", size: 8 }]).slice(0, 3);
+  const SC = { me: "var(--gold)", wife: "var(--sand)", both: "var(--stone)" };
+  const W = 340, Hh = 190, cx = [W * 0.82, W * 0.5, W * 0.18], cy = [Hh * 0.58, Hh * 0.4, Hh * 0.58];
+  let svg = "";
+  show.forEach((t, k) => {
+    const size = Math.max(1, Math.min(14, num(t.size) || 8)), who = [];
+    G.filter(g => g.table === t.id).forEach(g => { for (let n = 0; n < gN(g) && who.length < size; n++) who.push(g); });
+    const x = cx[k], y = cy[k], R = 42;
+    for (let s = 0; s < size; s++) {
+      const a = -Math.PI / 2 + s * 2 * Math.PI / size, sx = x + R * Math.cos(a), sy = y + R * Math.sin(a), g = who[s];
+      svg += g ? `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="8.5" fill="${SC[g.side] || SC.both}"/>${s % 3 === 0 ? `<text x="${sx.toFixed(1)}" y="${(sy + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" fill="#fff" font-family="Heebo">${esc((g.name || "").trim()[0] || "")}</text>` : ""}`
+        : `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="8" fill="none" stroke="var(--sand)" stroke-width="1.1" stroke-dasharray="2.5 2.5"/>`;
+    }
+    svg += `<circle cx="${x}" cy="${y}" r="27" fill="#fff" stroke="rgba(64,50,36,.07)"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-size="11" fill="var(--ink2)" font-family="Heebo">${esc(String(t.name || "").slice(0, 10))}</text>`;
+  });
+  return `<div class="seatmap"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${T.length ? `${seated} אורחים הושבו ב-${T.length} שולחנות` : "עוד אין שולחנות"}">${svg}</svg></div><div class="fdiv"></div>
+    <div class="blabel num">${T.length ? `<b style="font-size:20px;color:var(--ink);font-weight:500">${seated}</b>/${total} אורחים הושבו${T.length > 3 ? `, ${T.length} שולחנות` : ""}` : "עוד אין שולחנות. מוסיפים שולחנות ומושיבים קבוצות שלמות בלחיצה."}</div>`;
+}
+
+/* ---------- taps ---------- */
+function homeClick(e) {
+  const t = e.target, hit = s => t.closest(s);
+  const g = hit("[data-go]"); if (g) {
+    const to = g.dataset.go;
+    if (to === "settings") { if (!wait()) settings(); return true; }
+    if (to === "guests" || to === "seat") { S.esub = to; S.view = "event"; } else S.view = to;
+    LS.set("view", S.view); draw(); window.scrollTo(0, 0); return true;
+  }
+  const ph = hit("[data-ph]"); if (ph) { if (wait()) return true; S.phPlace = ph.dataset.ph; const f = $("#ph_f"); f && f.click(); return true; }
+  const cm = hit("[data-cm]"); if (cm) { S.calM = (S.calM || 0) + Number(cm.dataset.cm); draw(); return true; }
+  return false;
+}
+function homeChange(e) { if (e.target.id === "ph_f" && e.target.files && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; uploadPhoto(f, S.phPlace || "profile"); } }

@@ -152,7 +152,7 @@ function dayText() {
 }
 
 function docsHtml() {
-  const D = (S.docs || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  const D = (S.docs || []).filter(d => d.kind !== "photo").sort((a, b) => (b.at || 0) - (a.at || 0));
   let h = `<div class="acts" style="margin-top:12px"><label class="btn" for="doc_f">${IC.plus}העלאת מסמך או תמונה</label><input type="file" id="doc_f" accept="image/*,application/pdf" class="hidden"></div>
     <p class="hint" style="margin:6px 4px 0">חוזים, הצעות מחיר, אישורי רבנות וצילומי קבלות. תמונות מוקטנות לבד, וקובץ PDF עד 5 MB.</p>`;
   if (!D.length) return h + `<p class="empty" style="margin-top:14px">עוד אין מסמכים.</p>`;
