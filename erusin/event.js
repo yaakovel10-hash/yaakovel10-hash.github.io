@@ -49,20 +49,66 @@ function guestsHtml() {
   h += `<details class="ibox" style="margin-top:12px;padding:10px 14px"${S.gfind ? " open" : ""}><summary style="min-height:32px;display:flex;align-items:center;font-weight:600">חיפוש שם בכל האפליקציה</summary>
     <input class="inp" id="g_find" placeholder="שם של מוזמן" aria-label="חיפוש שם בכל המשימות, ההערות והספקים" value="${esc(S.gfind || "")}" style="margin-top:8px" autocomplete="off"><div id="g_found">${findHtml(S.gfind)}</div></details>`;
   if (!G.length) return h + `<p class="empty" style="margin-top:14px">עוד אין אורחים. מוסיפים אחד אחד, מאנשי הקשר בטלפון, או מדביקים רשימה (שורה לכל אחד).</p>`;
-  const counts = { all: G.length, pending: G.filter(g => !RSVP[g.rsvp] || g.rsvp === "pending" || g.rsvp === "maybe").length, yes: G.filter(g => g.rsvp === "yes").length, no: G.filter(g => g.rsvp === "no").length };
-  h += `<div class="who" role="group" aria-label="סינון">${[["all", "הכל"], ["pending", "לא ענו"], ["yes", "מגיעים"], ["no", "לא מגיעים"]].map(([k, n]) => `<button class="chip${f === k ? " on" : ""}" data-gf="${k}" aria-pressed="${f === k}">${n} <span class="num">${counts[k]}</span></button>`).join("")}</div>
-    <input class="inp" id="g_q" placeholder="חיפוש לפי שם, קבוצה או טלפון" aria-label="חיפוש אורחים" value="${esc(S.gq || "")}" style="margin-top:8px" autocomplete="off">`;
-  const show = G.filter(g => f === "all" || (f === "pending" ? (!RSVP[g.rsvp] || g.rsvp === "pending" || g.rsvp === "maybe") : g.rsvp === f));
-  const byGroup = {}; show.forEach(g => { const k = (g.group || "").trim() || "בלי קבוצה"; (byGroup[k] = byGroup[k] || []).push(g); });
-  const tn = Object.fromEntries(tablesAll().map(t => [t.id, t.name]));
-  h += Object.keys(byGroup).sort((a, b) => a === "בלי קבוצה" ? 1 : b === "בלי קבוצה" ? -1 : a.localeCompare(b, "he")).map(k => {
-    const list = byGroup[k].sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
-    return `<div class="ggroup"><div class="vgh">${esc(k)} <small class="num">${list.reduce((s, g) => s + gN(g), 0)}</small></div><div class="list">${list.map(g => `<div class="grow2" data-gid="${esc(g.id)}" data-q="${esc(((g.name || "") + " " + (g.group || "") + " " + (g.phone || "")).toLowerCase())}">
-        <button class="gmain" data-gopen><b>${esc(g.name || "בלי שם")}</b>${gN(g) > 1 ? `<span class="tag num">${gN(g)} איש</span>` : ""}<span class="gtags"><span class="tag rs-${esc(RSVP[g.rsvp] ? g.rsvp : "pending")}">${esc(RSVP[g.rsvp] || RSVP.pending)}</span><span class="tag">${esc(sideName(g.side))}</span>${g.table && tn[g.table] ? `<span class="tag">${esc(tn[g.table])}</span>` : ""}${g.shuttle ? `<span class="tag">הסעה</span>` : ""}${g.food ? `<span class="tag">${esc(g.food)}</span>` : ""}</span></button>
-        ${waNum(g.phone) ? `<a class="ibtn" href="https://wa.me/${waNum(g.phone)}?text=${encodeURIComponent(rsvpMsg(g))}" target="_blank" rel="noopener" aria-label="בקשת אישור הגעה מ${esc(g.name)} בוואטסאפ">${IC.chat}</a>` : ""}</div>`).join("")}</div></div>`;
-  }).join("");
+  h += guestList(G);
   return h + `<button class="btn sec wide" id="g_wa" style="margin-top:14px">${IC.chat}שליחת סיכום האורחים בוואטסאפ</button>`;
 }
+/* the list of names, like the first version of the app: group chips, a summary, the guests by side,
+   a tap on the round button changes the RSVP, a long press starts marking several to put them in a group */
+const grpOf = g => String(g.group || "").trim();
+const RSHORT = { pending: "?", yes: "מגיע", maybe: "אולי", no: "לא" };
+const SIDES = [["me", "צד " + "יעקב"], ["wife", "צד חושן"], ["both", "משותף"]];
+function guestList(G) {
+  const gn = groupsAll(); let gg = S.gg || "all"; if (gg !== "all" && gg !== "none" && !gn.includes(gg)) gg = S.gg = "all";
+  S.gset = S.gset || new Set();
+  let h = `<div class="who gchips" role="group" aria-label="קבוצות">${[["all", "כולם", G.length], ...gn.map(n => [n, n, G.filter(g => grpOf(g) === n).length]), ["none", "בלי קבוצה", G.filter(g => !grpOf(g)).length]].filter(([k, , c]) => k === "all" || c).map(([k, n, c]) => `<button class="chip${gg === k ? " on" : ""}" data-gg="${esc(k)}" aria-pressed="${gg === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>
+    <p class="hint" style="margin:6px 4px 0">לחיצה ארוכה על מוזמן מתחילה סימון של כמה מוזמנים, כדי לשייך אותם לקבוצה</p>`;
+  const L = G.filter(g => gg === "all" || (gg === "none" ? !grpOf(g) : grpOf(g) === gg)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "he"));
+  const sum = k => L.filter(g => (RSVP[g.rsvp] ? g.rsvp : "pending") === k || (k === "pending" && g.rsvp === "maybe")).reduce((n, g) => n + gN(g), 0);
+  h += `<div class="gsum"><div><b class="num">${sum("yes")}</b><small>מגיעים</small></div><div><b class="num">${sum("pending")}</b><small>ממתינים</small></div><div><b class="num">${sum("no")}</b><small>לא מגיעים</small></div></div>`;
+  SIDES.forEach(([k, name]) => { const part = L.filter(g => (k === "both" ? !["me", "wife"].includes(g.side) : g.side === k)); if (!part.length) return;
+    h += `<div class="vgh" style="margin-top:18px">המוזמנים ${k === "both" ? "המשותפים" : "של " + (k === "me" ? P.me : P.wife)} <small class="num">${part.reduce((n, g) => n + gN(g), 0)}</small></div><div class="list glist">${part.map(gcard).join("")}</div>`; });
+  if (S.gsel) h += selBar(L);
+  return h;
+}
+function gcard(g) {
+  const st = RSVP[g.rsvp] ? g.rsvp : "pending", on = S.gset.has(g.id);
+  return `<div class="gc g-${st}${on ? " sel" : ""}" data-gid="${esc(g.id)}"${S.gsel ? ` role="checkbox" aria-checked="${on}" tabindex="0"` : ""}>
+    <button class="gst" data-gst aria-label="אישור הגעה של ${esc(g.name)}: ${esc(RSVP[st])}. לחיצה משנה"><span>${RSHORT[st]}</span></button>
+    <div class="gb"><b>${esc(g.name || "בלי שם")}</b><span class="meta">${grpOf(g) ? `<span class="tag grp">${esc(grpOf(g))}</span>` : ""}<span class="tag">${esc(sideName(g.side))}</span>${gN(g) > 1 ? `<span class="tag num">${gN(g)} אנשים</span>` : ""}${g.phone ? `<span class="tag num" dir="ltr">${esc(g.phone)}</span>` : ""}</span></div>
+    <button class="ibtn" data-gedit aria-label="עריכת ${esc(g.name)}">${IC.edit}</button></div>`;
+}
+function selBar(L) {
+  const n = S.gset.size, typed = S.gsg || "";
+  return `<div id="gsel" role="region" aria-label="סימון מוזמנים"><div class="gsel-top"><b class="num">נבחרו ${n}</b><span class="acts" style="margin:0"><button class="btn sec" id="gs_all">${L.length && L.every(g => S.gset.has(g.id)) ? "בטל הכל" : "סמן הכל"}</button><button class="btn sec" id="gs_x">ביטול</button></span></div>
+    ${groupsAll().length ? `<div class="who" style="margin:0">${groupsAll().map(x => `<button class="chip${typed === x ? " on" : ""}" data-sg="${esc(x)}" aria-pressed="${typed === x}">${esc(x)}</button>`).join("")}</div>` : ""}
+    <div class="gsel-row"><input class="inp" id="gs_g" list="gs_gl" placeholder="בחר קבוצה או כתוב חדשה" aria-label="שם הקבוצה" value="${esc(typed)}" autocomplete="off"><datalist id="gs_gl">${groupsAll().map(x => `<option value="${esc(x)}">`).join("")}</datalist><button class="btn" id="gs_go"${n ? "" : " disabled"}>שייך</button></div>
+    <button class="btn quiet" id="gs_clr"${n ? "" : " disabled"}>הסר קבוצה מהמסומנים</button></div>`;
+}
+function exitSel() { S.gsel = false; S.gset = new Set(); S.gsg = ""; draw(); }
+function assignGroup(name) {
+  const ids = [...S.gset]; if (!ids.length) return;
+  DB.updGuests(S.bid, ids.map(id => [id, { group: name }]));
+  toast(name ? `${ids.length} מוזמנים שויכו לקבוצה ${name}` : `הוסרה הקבוצה מ-${ids.length} מוזמנים`); exitSel();
+}
+// long press on a guest: start marking
+(() => {
+  let t = null, x0 = 0, y0 = 0;
+  const stop = () => clearTimeout(t);
+  document.addEventListener("pointerdown", e => {
+    S.lpF = false; const c = e.target.closest && e.target.closest(".gc[data-gid]"); if (!c || S.view !== "event") return;
+    x0 = e.clientX; y0 = e.clientY; stop();
+    t = setTimeout(() => { S.lpF = true; S.gsel = true; (S.gset = S.gset || new Set()).add(c.dataset.gid); try { navigator.vibrate && navigator.vibrate(25); } catch (_) {} draw(); }, 480);
+  });
+  ["pointerup", "pointercancel", "scroll"].forEach(k => document.addEventListener(k, stop, true));
+  document.addEventListener("pointermove", e => { if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) stop(); });
+  document.addEventListener("contextmenu", e => { if (e.target.closest && e.target.closest(".gc[data-gid]")) e.preventDefault(); });
+  document.addEventListener("click", e => {
+    if (S.lpF) { S.lpF = false; e.stopImmediatePropagation(); e.preventDefault(); return; }
+    const c = S.gsel && e.target.closest && e.target.closest(".gc[data-gid]");
+    if (c) { e.stopImmediatePropagation(); e.preventDefault(); const id = c.dataset.gid; S.gset.has(id) ? S.gset.delete(id) : S.gset.add(id); draw(); }
+  }, true);
+})();
+
 // look for a name in every task (title, notes, answers) and every vendor, to find where something was written
 function findHtml(q) {
   q = (q || "").trim(); if (q.length < 2) return "";
@@ -117,6 +163,7 @@ function docsHtml() {
 /* ---------- clicks, typing ---------- */
 function eventInput(e) {
   const id = e.target.id;
+  if (id === "gs_g") { S.gsg = e.target.value; $$("[data-sg]").forEach(b => { const on = b.dataset.sg === S.gsg; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); return; }
   if (id === "g_find") { S.gfind = e.target.value; const box = $("#g_found"); if (box) box.innerHTML = findHtml(S.gfind); return; }
   if (id === "g_q" || id === "doc_q") {
     const q = e.target.value.trim().toLowerCase(); if (id === "g_q") S.gq = e.target.value;
@@ -127,7 +174,7 @@ function eventInput(e) {
 function eventChange(e) { if (e.target.id === "doc_f" && e.target.files && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; uploadDoc(f); } }
 function eventClick(e) {
   const t = e.target, hit = s => t.closest(s);
-  const es = hit("[data-esub]"); if (es) { S.esub = es.dataset.esub; draw(); return true; }
+  const es = hit("[data-esub]"); if (es) { S.esub = es.dataset.esub; S.gsel = false; S.gset = new Set(); draw(); return true; }
   if (hit("label[for=doc_f]") || hit("#doc_f")) return false;
   if ((hit("#g_add") || hit("#g_ct") || hit("#g_paste") || hit("#g_commit") || hit("#t_add") || hit("#t_many") || hit("[data-tid]") || hit("#d_add") || hit("#d_tpl") || hit("[data-did]") || hit("#d_on") || hit("#d_off") || hit("[data-gopen]") || hit("[data-docid]")) && wait()) return true;
   if (hit("#g_add")) { editGuest(null); return true; }
@@ -140,8 +187,14 @@ function eventClick(e) {
     if (k === "item") { const it = (S.items || []).find(i => i.id === id); if (it) editItem(it); }
     else if (k === "vendor") { const v = (S.vendors || []).find(x => x.id === id); if (v && typeof editVendor === "function") editVendor(v); }
     else { const g = guestsAll().find(x => x.id === id); if (g) editGuest(g); } return true; }
-  const gf = hit("[data-gf]"); if (gf) { S.gf = gf.dataset.gf; draw(); return true; }
-  const go = hit("[data-gopen]"); if (go) { const g = guestsAll().find(x => x.id === go.closest("[data-gid]").dataset.gid); if (g) editGuest(g); return true; }
+  const gg = hit("[data-gg]"); if (gg) { S.gg = gg.dataset.gg; draw(); return true; }
+  const gsb = hit("[data-gst]"); if (gsb) { const g = guestsAll().find(x => x.id === gsb.closest("[data-gid]").dataset.gid); if (g) { const o = ["pending", "yes", "no"], cur = g.rsvp === "maybe" ? "pending" : g.rsvp; const nx = o[(o.indexOf(cur) + 1) % 3]; DB.updGuest(S.bid, g.id, nx === "no" ? { rsvp: nx, table: null } : { rsvp: nx }); } return true; }
+  const ge = hit("[data-gedit]"); if (ge) { const g = guestsAll().find(x => x.id === ge.closest("[data-gid]").dataset.gid); if (g) editGuest(g); return true; }
+  const sg = hit("[data-sg]"); if (sg) { S.gsg = sg.dataset.sg; draw(); return true; }
+  if (hit("#gs_x")) { exitSel(); return true; }
+  if (hit("#gs_all")) { const L = $$(".gc[data-gid]").map(c => c.dataset.gid), all = L.every(id => S.gset.has(id)); L.forEach(id => all ? S.gset.delete(id) : S.gset.add(id)); draw(); return true; }
+  if (hit("#gs_go")) { const n = (($("#gs_g") || {}).value || "").trim().slice(0, 40); if (!n) { toast("בחר קבוצה או כתוב שם"); $("#gs_g").focus(); return true; } assignGroup(n); return true; }
+  if (hit("#gs_clr")) { assignGroup(""); return true; }
   if (hit("#t_add")) { const T = tablesAll(); saveTables([...T, { id: rnd(6), name: "שולחן " + (T.length + 1), size: 12 }]); return true; }
   if (hit("#t_many")) { manyTables(); return true; }
   const tc = hit("[data-tid]"); if (tc) { const tb = tablesAll().find(x => x.id === tc.dataset.tid); if (tb) editTable(tb); return true; }

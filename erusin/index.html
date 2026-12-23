@@ -223,6 +223,19 @@ textarea.inp{min-height:84px;resize:vertical}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* stage 4: the event tab */
+.gsum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.gsum div{background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:10px;text-align:center}
+.gsum b{display:block;font-size:24px;font-weight:700}.gsum small{color:var(--mut);font-size:13px}
+.glist{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.gc{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;align-items:center;gap:6px;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:6px 4px 6px 6px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background var(--m-s) var(--m-ease),border-color var(--m-s) var(--m-ease)}
+.gc.sel{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc);background:var(--accT)}
+.gst{width:52px;height:48px;display:grid;place-items:center;background:none;border:0;padding:0;color:inherit}
+.gst span{min-width:40px;height:28px;padding:0 6px;border-radius:999px;border:2px solid var(--mut);display:grid;place-items:center;font-size:13px;font-weight:700;transition:background var(--m-s) var(--m-ease),border-color var(--m-s) var(--m-ease)}
+.g-yes .gst span{background:var(--ok);border-color:var(--ok);color:var(--bg)}.g-no .gst span{background:var(--late);border-color:var(--late);color:var(--bg)}.g-no .gb b{color:var(--mut)}
+.gb{display:flex;flex-direction:column;gap:4px;min-width:0}.gb b{font-weight:600;overflow-wrap:anywhere}.gb .meta{display:flex;flex-wrap:wrap;gap:4px;font-size:13px}
+.tag.grp{background:var(--acc);color:var(--onacc)}
+#gsel{position:fixed;inset-inline:0;bottom:0;z-index:30;background:var(--bg);border-top:2px solid var(--acc);box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.gsel-top{display:flex;justify-content:space-between;align-items:center;gap:8px}.gsel-row{display:flex;gap:8px}.gsel-row .inp{flex:1}
+body:has(#gsel) #view{padding-bottom:260px}body:has(#gsel) .toast{bottom:calc(250px + env(safe-area-inset-bottom))}
 .ggroup{margin-top:14px}.ggroup .list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .grow2{display:flex;align-items:center;gap:4px;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:4px 4px 4px 4px}
 .gmain{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;text-align:start;padding:8px 10px;min-height:48px;background:none;border:0;color:inherit;font:inherit}
@@ -251,8 +264,8 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="event.js?v=4"></script>
-<script src="app.js?v=27"></script>
+<script src="event.js?v=5"></script>
+<script src="app.js?v=28"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
