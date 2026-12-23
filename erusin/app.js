@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "17";
+const VERSION = "18";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -97,6 +97,12 @@ const ASK = {
 const GEN = [["name", "איש קשר", "t"], ["phone", "טלפון", "p"], ["price", "מחיר", "m"], ["note", "הערה", "t"]];
 const askOf = i => { const t = i.tpl && ASK[String(i.id).slice(2)]; return t ? { role: t[0], f: t[1], q: true } : { role: i.title, f: GEN, q: false }; };
 const ansOf = i => i.ans && typeof i.ans === "object" ? i.ans : {};
+/* comparing: a table of options (name, phone, price, notes) inside the task. Choosing one fills the task that closes the deal */
+const CMP = { v2: "t-v4", p1: "t-p3", m1: "t-m2" };
+const cmpOf = i => { const id = String(i.id); if (i.tpl && CMP[id.slice(2)]) return { close: CMP[id.slice(2)] }; return /להשוות|השוואה|השוואת|הצעות מחיר|הצעת מחיר/.test(i.title || "") || (Array.isArray(i.opts) && i.opts.length) ? { close: null } : null; };
+const optsOf = i => Array.isArray(i.opts) ? i.opts.filter(o => o && typeof o === "object") : [];
+// links inside notes open (only http and https)
+const linkify = t => esc(t).replace(/(https?:\/\/[^\s<]+|www\.[^\s<]+)/g, m => { const u = /^www\./.test(m) ? "https://" + m : m; let host = ""; try { host = new URL(u.replace(/&amp;/g, "&")).hostname.replace(/^www\./, ""); } catch (_) { return m; } return `<a class="lnk" href="${u}" target="_blank" rel="noopener">${esc(host)}${IC.link}</a>`; });
 const filled = i => Object.values(ansOf(i)).some(v => String(v || "").trim());
 const money = n => "₪" + Number(n).toLocaleString("he-IL");
 const fmtAns = (kind, v) => kind === "m" ? money(v) : kind === "d" ? fmtD(v) : String(v);
@@ -112,6 +118,7 @@ const IC = {
   edit: ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
   bell: ic('<path d="M6 9a6 6 0 1 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
   gear: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  phone: ic('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'),
   sort: ic('<path d="M21 6H3M21 12H9M21 18H15"/>'),
   close: ic('<path d="M6 6l12 12M18 6 6 18"/>'),
   chat: ic('<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'),
@@ -450,7 +457,7 @@ function card(i) {
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
     <button class="ck" data-a="done" aria-label="${i.done ? "בטל סימון" : "סמן כבוצע"}: ${esc(i.title)}"><span>${i.done ? IC.check : ""}</span></button>
     <button class="tx" data-a="edit"><div class="tt">${esc(i.title)}</div><div class="meta">
-      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
+      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${optsOf(i).length ? `<span class="tag ans num">${(optsOf(i).find(o => o.chosen) ? "נבחר: " + esc(optsOf(i).find(o => o.chosen).name) : optsOf(i).length + " אפשרויות")}</span>` : ""}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
       ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}</span>` : i.before != null ? `<span class="tag">${esc(fmtBefore(i.before))}</span>` : ""}
       ${S.view !== "book" && i.section && i.section !== "other" ? `<span class="tag">${esc(SN[i.section] || "")}</span>` : ""}
       ${(() => { const A = askOf(i), v = ansOf(i), got = A.f.filter(([k, , t]) => v[k] && t !== "p").map(([k, , t]) => fmtAns(t, v[k])); return got.length ? `<span class="tag ans">${esc(got.slice(0, 2).join(" · "))}</span>` : A.q && !i.done ? `<span class="tag ask">למלא: ${esc(A.f[0][1])}</span>` : ""; })()}
@@ -616,11 +623,13 @@ async function submit() {
 
 /* ---------- one item ---------- */
 function editItem(i, asking) {
-  const A = askOf(i), v = ansOf(i);
+  const A = askOf(i), v = ansOf(i), C = cmpOf(i);
+  let opts = optsOf(i).map(o => Object.assign({}, o));
   const field = ([k, l, t]) => `<div class="fld"><label for="f_a_${k}">${esc(l)}</label><input class="inp" id="f_a_${k}" data-ans="${k}" value="${esc(v[k] || "")}" ${t === "p" ? 'type="tel" inputmode="tel" autocomplete="off"' : t === "m" ? 'inputmode="decimal" autocomplete="off"' : t === "d" ? 'type="date"' : t === "h" ? 'type="time"' : 'autocomplete="off"'}></div>`;
   sheet(A.q ? A.role : "עריכה", sb => {
     sb.innerHTML = `
       ${A.q ? `<div class="qbox"><p class="qt">${esc(i.title)}</p>${A.f.map(field).join("")}<p class="hint" style="margin:0">כשממלאים "${esc(A.f[0][1])}" המשימה מסומנת כבוצעה, והפרטים נשמרים בלשונית "פרטים".</p></div>` : ""}
+      ${C ? `<div class="cmp"><div class="cmph"><b>טבלת השוואה</b><span class="num" id="o_n"></span></div><div id="opts"></div><button class="btn sec wide" id="o_add">${IC.plus}הוספת אפשרות</button>${C.close ? `<p class="hint" style="margin:0">"בחרנו בזה" ממלא את המשימה של הסגירה ומסמן את שתיהן כבוצעו.</p>` : ""}</div>` : ""}
       <div class="fld"><label for="f_t">מה צריך</label><textarea class="inp" id="f_t" rows="2">${esc(i.title)}</textarea></div>
       ${A.q ? "" : `<details class="more"${filled(i) ? " open" : ""}><summary>פרטים (לא חובה): איש קשר, טלפון, מחיר</summary><div class="qbox">${A.f.map(field).join("")}</div></details>`}
       <div class="fld"><span class="lb">דחיפות</span><div class="seg" data-f="pri">${Object.entries(PRI).map(([k, v]) => `<button class="chip${priOf(i) === +k ? " on" : ""}" data-k="${k}" aria-pressed="${priOf(i) === +k}">${v}</button>`).join("")}</div></div>
@@ -634,6 +643,37 @@ function editItem(i, asking) {
       <button class="btn wide" id="f_s">שמירה</button>
       <div class="acts"><button class="btn sec" id="f_w">${IC.chat}שליחה בוואטסאפ</button><a class="btn sec" id="f_c" target="_blank" rel="noopener" href="${esc(calUrl(i))}">${IC.cal}הוספה ליומן</a><button class="btn quiet" id="f_x" style="color:var(--late)">${IC.trash}מחיקה</button></div>`;
     const pick = { kind: i.kind, people: ppl(i), event: i.event, pri: String(priOf(i)) };
+    // the options table
+    const readOpts = () => { $$(".opt", sb).forEach(r => { const o = opts.find(x => x.id === r.dataset.oid); if (!o) return; $$("[data-o]", r).forEach(x => { const t = x.value.trim(); if (x.dataset.o === "price") { const n = parseFloat(t.replace(/[^\d.]/g, "")); o.price = t ? (isNaN(n) ? t : n) : null; } else o[x.dataset.o] = t; }); }); return opts.filter(o => o.name || o.phone || o.price || o.note); };
+    const cheapest = () => { const p = opts.filter(o => typeof o.price === "number"); return p.length > 1 ? p.reduce((m, o) => o.price < m.price ? o : m).id : null; };
+    const optRow = o => `<div class="opt${o.chosen ? " chosen" : ""}" data-oid="${esc(o.id)}">
+        ${o.chosen ? `<span class="tag ans">נבחר</span>` : ""}
+        <div class="two"><input class="inp" data-o="name" value="${esc(o.name || "")}" placeholder="שם" aria-label="שם" autocomplete="off"><input class="inp num" data-o="price" value="${esc(o.price == null ? "" : o.price)}" placeholder="מחיר" aria-label="מחיר" inputmode="decimal" autocomplete="off"></div>
+        <input class="inp" data-o="phone" value="${esc(o.phone || "")}" placeholder="טלפון" aria-label="טלפון" type="tel" inputmode="tel" autocomplete="off">
+        <textarea class="inp" data-o="note" rows="2" placeholder="הערות, אפשר להדביק קישור" aria-label="הערות">${esc(o.note || "")}</textarea>
+        <div class="links">${linkify(o.note || "").match(/<a [^>]+>.*?<\/a>/g)?.join("") || ""}</div>
+        <div class="acts">${C && C.close ? `<button class="btn sec" data-pick style="min-height:40px">${IC.check}בחרנו בזה</button>` : ""}${waNum(o.phone) ? `<a class="ibtn" href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}" aria-label="חיוג">${IC.phone}</a><a class="ibtn" href="https://wa.me/${waNum(o.phone)}" target="_blank" rel="noopener" aria-label="וואטסאפ">${IC.chat}</a>` : ""}<button class="ibtn" data-odel aria-label="מחיקת האפשרות" style="color:var(--late)">${IC.trash}</button></div>
+      </div>`;
+    const drawOpts = () => { const box = $("#opts", sb); if (!box) return; const c = cheapest(); box.innerHTML = opts.length ? opts.map(optRow).join("") : `<p class="empty" style="margin:0">עוד אין אפשרויות. מוסיפים כל הצעה שמקבלים.</p>`; if (c) { const r = box.querySelector(`.opt[data-oid="${c}"]`); r && r.insertAdjacentHTML("afterbegin", `<span class="tag urg" style="background:var(--accT);color:var(--acc)">הכי זול</span>`); } $("#o_n", sb).textContent = opts.length ? opts.length + " אפשרויות" : ""; };
+    if (C) {
+      drawOpts();
+      $("#o_add", sb).onclick = () => { readOpts(); opts.push({ id: rnd(6), name: "", phone: "", price: null, note: "" }); drawOpts(); const r = $$(".opt", sb).pop(); r && r.querySelector("input").focus(); };
+      $("#opts", sb).addEventListener("input", e => { if (e.target.dataset.o === "note") { const l = e.target.closest(".opt").querySelector(".links"); l.innerHTML = (linkify(e.target.value).match(/<a [^>]+>.*?<\/a>/g) || []).join(""); } });
+      $("#opts", sb).addEventListener("change", e => { readOpts(); if (e.target.dataset.o === "phone") { const r = e.target.closest(".opt"), o = opts.find(x => x.id === r.dataset.oid), t = document.createElement("div"); t.innerHTML = optRow(o); r.querySelector(".acts").replaceWith(t.querySelector(".acts")); } const c = cheapest(); $$(".opt", sb).forEach(r => { const t = r.querySelector(".tag.urg"); if (t) t.remove(); if (r.dataset.oid === c) r.insertAdjacentHTML("afterbegin", `<span class="tag urg" style="background:var(--accT);color:var(--acc)">הכי זול</span>`); }); });
+      $("#opts", sb).addEventListener("click", e => {
+        const r = e.target.closest(".opt"); if (!r) return;
+        if (e.target.closest("[data-odel]")) { readOpts(); opts = opts.filter(o => o.id !== r.dataset.oid); drawOpts(); return; }
+        if (e.target.closest("[data-pick]")) {
+          if (wait()) return;
+          const list = readOpts(), o = opts.find(x => x.id === r.dataset.oid); if (!o || !o.name) return toast("קודם ממלאים שם");
+          list.forEach(x => { x.chosen = x.id === o.id; });
+          DB.updItem(S.bid, i.id, { opts: list, done: true, doneAt: Date.now(), remAt: null });
+          const cl = S.items.find(x => x.id === C.close);
+          if (cl) DB.updItem(S.bid, cl.id, { ans: Object.assign({}, ansOf(cl), { name: o.name }, o.phone ? { phone: o.phone } : {}, typeof o.price === "number" ? { price: o.price } : {}), done: true, doneAt: Date.now(), remAt: null });
+          closeSheet(); toast(`נבחר: ${o.name}. הפרטים נשמרו`);
+        }
+      });
+    }
     $$(".seg", sb).forEach(g => g.onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return;
       if (g.dataset.multi) { const k = b.dataset.k, s = new Set(pick.people); if (s.has(k)) { if (s.size === 1) { toast("צריך לבחור לפחות אדם אחד"); return; } s.delete(k); } else s.add(k); pick.people = Object.keys(P).filter(x => s.has(x)); $$("[data-k]", g).forEach(x => { const on = s.has(x.dataset.k); x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); }); }
       else { pick[g.dataset.f] = b.dataset.k; $$("[data-k]", g).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); } wa(b, [{ transform: "scale(.94)" }, { transform: "none" }], { duration: 220 }); });
@@ -643,7 +683,7 @@ function editItem(i, asking) {
       const ans = {}; $$("[data-ans]", sb).forEach(x => { const t = x.value.trim(); if (t) ans[x.dataset.ans] = A.f.find(f => f[0] === x.dataset.ans)[2] === "m" ? (parseFloat(t.replace(/[^\d.]/g, "")) || t) : t; });
       const nowDone = A.q && !i.done && ans[A.f[0][0]] ? true : null;
       const ra = nowDone ? null : remAtOf(n);
-      DB.updItem(S.bid, i.id, { ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
+      DB.updItem(S.bid, i.id, { ...(C ? { opts: readOpts() } : {}), ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
       closeSheet(); toast(nowDone ? "נשמר והמשימה בוצעה" : "נשמר");
     };
     if (asking) setTimeout(() => { const f = $("[data-ans]", sb); if (f) f.focus(); }, 320);
@@ -653,7 +693,7 @@ function editItem(i, asking) {
 }
 // everything that was filled in, in one clear place, by the notebook's order
 function infoRows() {
-  return SEC.map(([sk, sn]) => [sn, S.items.filter(i => (SN[i.section] ? i.section : "other") === sk && filled(i)).sort((x, y) => (y.before ?? -1e4) - (x.before ?? -1e4))]).filter(([, g]) => g.length);
+  return SEC.map(([sk, sn]) => [sn, S.items.filter(i => (SN[i.section] ? i.section : "other") === sk && (filled(i) || optsOf(i).length)).sort((x, y) => (y.before ?? -1e4) - (x.before ?? -1e4))]).filter(([, g]) => g.length);
 }
 function infoHtml() {
   const W = S.board.wedding, groups = infoRows();
@@ -662,8 +702,9 @@ function infoHtml() {
   let h = `<div class="ibox"><div class="irow"><span class="il">תאריך החתונה</span><b class="num">${W ? esc(new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W))) : "עוד לא נקבע"}</b></div>${prices.length ? `<div class="irow"><span class="il">סך הכל הוצאות שמולאו</span><b class="num">${money(total)}</b></div>` : ""}</div>`;
   if (!groups.length) return h + `<p class="empty" style="margin-top:16px">כשממלאים משימה מהמחברת, למשל מי הרב והטלפון שלו, הפרטים מופיעים כאן מסודרים.</p>`;
   h += groups.map(([sn, g]) => `<h2 class="sec">${esc(sn)}</h2><div class="list">${g.map(i => { const A = askOf(i), v = ansOf(i);
-    const lines = A.f.filter(([k]) => v[k]).map(([k, l, t]) => `<div class="irow"><span class="il">${esc(l)}</span>${t === "p" ? `<span class="iph"><a class="num" href="tel:${esc(String(v[k]).replace(/[^\d+]/g, ""))}">${esc(v[k])}</a>${waNum(v[k]) ? `<a class="ibtn sm" href="https://wa.me/${waNum(v[k])}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(l)}">${IC.chat}</a>` : ""}</span>` : `<b class="${t === "m" || t === "d" || t === "h" ? "num" : ""}">${esc(fmtAns(t, v[k]))}</b>`}</div>`).join("");
-    return `<div class="icard"><button class="ih" data-a="edit" data-id="${esc(i.id)}">${esc(A.q ? A.role : i.title)}${IC.edit}</button>${lines}</div>`; }).join("")}</div>`).join("");
+    const lines = A.f.filter(([k]) => v[k]).map(([k, l, t]) => `<div class="irow"><span class="il">${esc(l)}</span>${t === "p" ? `<span class="iph"><a class="num" href="tel:${esc(String(v[k]).replace(/[^\d+]/g, ""))}">${esc(v[k])}</a>${waNum(v[k]) ? `<a class="ibtn sm" href="https://wa.me/${waNum(v[k])}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(l)}">${IC.chat}</a>` : ""}</span>` : `<b class="${t === "m" || t === "d" || t === "h" ? "num" : ""}">${k === "note" ? linkify(v[k]) : esc(fmtAns(t, v[k]))}</b>`}</div>`).join("");
+    const os = optsOf(i), tbl = os.length ? `<div class="scroll"><table class="otbl"><thead><tr><th>שם</th><th>מחיר</th><th>טלפון</th><th>הערות</th></tr></thead><tbody>${os.map(o => `<tr${o.chosen ? ' class="chosen"' : ""}><td><b>${esc(o.name || "")}</b>${o.chosen ? ' <span class="tag ans">נבחר</span>' : ""}</td><td class="num">${typeof o.price === "number" ? money(o.price) : esc(o.price || "")}</td><td>${o.phone ? `<a class="num" href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a>` : ""}</td><td>${linkify(o.note || "")}</td></tr>`).join("")}</tbody></table></div>` : "";
+    return `<div class="icard"><button class="ih" data-a="edit" data-id="${esc(i.id)}">${esc(A.q ? A.role : i.title)}${IC.edit}</button>${lines}${tbl}</div>`; }).join("")}</div>`).join("");
   return h + `<button class="btn sec wide" id="wai" style="margin-top:16px">${IC.chat}שליחת כל הפרטים בוואטסאפ</button>`;
 }
 function infoText() {
@@ -671,7 +712,11 @@ function infoText() {
   let t = "פרטי החתונה" + (W ? " · " + new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W)) : "") + "\n";
   for (const [sn, g] of infoRows()) {
     t += "\n*" + sn + "*\n";
-    for (const i of g) { const A = askOf(i), v = ansOf(i); t += "• " + (A.q ? A.role : i.title) + ": " + A.f.filter(([k]) => v[k]).map(([k, l, ty]) => (A.f[0][0] === k ? "" : l + " ") + fmtAns(ty, v[k])).join(", ") + "\n"; }
+    for (const i of g) {
+      const A = askOf(i), v = ansOf(i), got = A.f.filter(([k]) => v[k]);
+      if (got.length) t += "• " + (A.q ? A.role : i.title) + ": " + got.map(([k, l, ty]) => (A.f[0][0] === k ? "" : l + " ") + fmtAns(ty, v[k])).join(", ") + "\n";
+      const os = optsOf(i); if (os.length) { t += "• " + i.title + ":\n"; os.forEach(o => { t += "   - " + [o.name, typeof o.price === "number" ? money(o.price) : o.price, o.phone, o.note].filter(Boolean).join(" · ") + (o.chosen ? " ✓ נבחר" : "") + "\n"; }); }
+    }
   }
   const prices = S.items.filter(i => typeof ansOf(i).price === "number");
   if (prices.length) t += "\nסך הכל: " + money(prices.reduce((s, i) => s + ansOf(i).price, 0));

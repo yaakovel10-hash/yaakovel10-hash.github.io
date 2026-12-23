@@ -119,6 +119,22 @@ h2.sec small{font:500 14px Rubik,sans-serif;color:var(--mut)}
 .menu button:active,.menu button:focus-visible{background:var(--soft)}
 .menu .i{width:20px;height:20px;display:inline-block;flex:none}
 @keyframes pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.cmp{display:grid;gap:10px;background:var(--soft);border-radius:var(--r);padding:14px}
+.cmph{display:flex;align-items:baseline;justify-content:space-between}.cmph span{color:var(--mut);font-size:14px}
+.opt{display:grid;gap:8px;background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:10px}
+.opt.chosen{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+.opt .tag{justify-self:start}
+.opt .acts{align-items:center}
+.links{display:flex;flex-wrap:wrap;gap:6px}.links:empty{display:none}
+a.lnk{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:999px;background:var(--accT);color:var(--acc);font-weight:600;font-size:14px;text-decoration:none;overflow-wrap:anywhere}
+a.lnk svg{width:16px;height:16px}
+.scroll{overflow-x:auto;margin:6px -14px 4px;padding:0 14px}
+.otbl{width:100%;border-collapse:collapse;font-size:14px;min-width:540px}
+.otbl td:nth-child(2),.otbl td:nth-child(3){white-space:nowrap}.otbl td:nth-child(4){min-width:180px}
+.otbl th{color:var(--mut);font-weight:500;text-align:start;padding:6px 8px;border-bottom:1px solid var(--line)}
+.otbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.otbl tr.chosen td{background:var(--okT,rgba(94,122,85,.10))}
+.otbl a{color:var(--ink)}
 .tag.ask{background:var(--accT);color:var(--acc);font-weight:600}
 .tag.ans{background:var(--soft);color:var(--ink)}
 .qbox{display:grid;gap:12px;background:var(--soft);border-radius:var(--r);padding:14px}
@@ -176,7 +192,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
