@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "20";
+const VERSION = "21";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -429,9 +429,19 @@ function seed() {
   });
   DB.many(S.bid, rows).then(() => DB.updBoard(S.bid, { seeded: true })).finally(() => { S.seeding = false; });
 }
+// the notebook's times; what would already be in the past is spread over the coming weeks, in the notebook's order
+// (a task whose own time is still ahead keeps it: the rabbinate's 45 days, for one, must not move)
+function autoDue(W, items) {
+  const T = today(), start = addDays(T, 2), left = diffDays(W);
+  const late = items.filter(i => i.dueAuto && i.before != null && i.before >= 0 && !i.done && addDays(W, -i.before) < start).sort((x, y) => y.before - x.before);
+  const span = Math.max(0, Math.min(30, left - 3)), at = {};
+  late.forEach((i, k) => { at[i.id] = left <= 2 ? T : addDays(start, late.length > 1 ? Math.round(k * span / (late.length - 1)) : 0); });
+  return i => at[i.id] || addDays(W, -i.before);
+}
 function setWedding(W) {
   DB.updBoard(S.bid, { wedding: W || null });
-  const rows = S.items.filter(i => i.dueAuto && i.before != null && !(W && i.id === "t-v1")).map(i => { const due = W ? addDays(W, -i.before) : null, o = Object.assign({}, i, { due }); return [i.id, { due, remAt: remAtOf(o), remSent: false }]; });
+  const due = W ? autoDue(W, S.items) : () => null;
+  const rows = S.items.filter(i => i.dueAuto && i.before != null && !i.done && !(W && i.id === "t-v1")).map(i => { const d = due(i), o = Object.assign({}, i, { due: d }); return [i.id, { due: d, remAt: remAtOf(o), remSent: false }]; });
   if (W) rows.push(["t-v1", { done: true, doneAt: Date.now(), due: null, remAt: null }]);
   return DB.many(S.bid, rows, true);
 }
@@ -454,6 +464,10 @@ const hasP = (i, k) => ppl(i).includes(k);
 const pNames = i => ppl(i).map(k => P[k]).join(", ");
 const myP = () => S.board && S.user && S.board.owner && S.user.uid !== S.board.owner ? "wife" : "me";
 const okEv = i => S.ev === "all" || i.event === S.ev;
+// where a task stands, beyond done or not
+const ST = { todo: "לא התחיל", doing: "בתהליך", waiting: "ממתין לתשובה", decide: "להחליט יחד" };
+const stOf = i => i.done ? "done" : ST[i.st] ? i.st : "todo";
+const notesOf = i => Array.isArray(i.notes) ? i.notes.filter(n => n && n.t) : [];
 const PRI = { 1: "דחוף", 2: "רגיל", 3: "יכול לחכות" };
 const priOf = i => PRI[i.pri] ? +i.pri : 2;
 const byTime = (a, b) => ((a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : 0) || ((a.time || "99") < (b.time || "99") ? -1 : (a.time || "99") > (b.time || "99") ? 1 : 0);
@@ -466,7 +480,7 @@ function card(i) {
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
     <button class="ck" data-a="done" aria-label="${i.done ? "בטל סימון" : "סמן כבוצע"}: ${esc(i.title)}"><span>${i.done ? IC.check : ""}</span></button>
     <button class="tx" data-a="edit"><div class="tt">${esc(i.title)}</div><div class="meta">
-      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${optsOf(i).length ? `<span class="tag ans num">${(optsOf(i).find(o => o.chosen) ? "נבחר: " + esc(optsOf(i).find(o => o.chosen).name) : optsOf(i).length + " אפשרויות")}</span>` : ""}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
+      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${stOf(i) !== "todo" && stOf(i) !== "done" ? `<span class="tag st-${stOf(i)}">${esc(stOf(i) === "waiting" && i.wait ? "ממתין: " + i.wait : ST[stOf(i)])}</span>` : ""}${notesOf(i).length ? `<span class="tag num">${notesOf(i).length === 1 ? "הערה אחת" : notesOf(i).length + " הערות"}</span>` : ""}${optsOf(i).length ? `<span class="tag ans num">${(optsOf(i).find(o => o.chosen) ? "נבחר: " + esc(optsOf(i).find(o => o.chosen).name) : optsOf(i).length + " אפשרויות")}</span>` : ""}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
       ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}</span>` : i.before != null ? `<span class="tag">${esc(fmtBefore(i.before))}</span>` : ""}
       ${S.view !== "book" && i.section && i.section !== "other" ? `<span class="tag">${esc(SN[i.section] || "")}</span>` : ""}
       ${(() => { const A = askOf(i), v = ansOf(i), got = A.f.filter(([k, , t]) => v[k] && t !== "p").map(([k, , t]) => fmtAns(t, v[k])); return got.length ? `<span class="tag ans">${esc(got.slice(0, 2).join(" · "))}</span>` : A.q && !i.done ? `<span class="tag ask">למלא: ${esc(A.f[0][1])}</span>` : ""; })()}
@@ -533,7 +547,15 @@ function drawView(L, open, late, now) {
     h = (!W ? `<div class="card">${IC.cal}<p>מתי החתונה? עם התאריך, כל משימה מהמחברת מקבלת את המועד שלה.</p><button class="btn" id="wd" style="min-height:40px">בחירה</button></div>` : "")
       + `<div class="who" role="group" aria-label="מתי">${R.map(([k, n, c]) => `<button class="chip${S.range === k ? " on" : ""}" data-range="${k}" aria-pressed="${S.range === k}">${n} <span class="num">${c}</span></button>`).join("")}</div>`;
     let list = [];
-    if (S.range === "today") { list = [...lateM, ...nowM]; h += (lateM.length ? sec("באיחור", lateM, "") : "") + sec("היום", nowM, lateM.length ? "אין עוד משהו להיום" : "אין לך משימות להיום"); }
+    if (S.range === "today") {
+      list = [...lateM, ...nowM];
+      h += (lateM.length ? sec("באיחור", lateM, "") : "") + sec("היום", nowM, lateM.length ? "אין עוד משהו להיום" : "אין לך משימות להיום");
+      const waitM = mine.filter(i => stOf(i) === "waiting" && !list.includes(i)), decide = open.filter(i => stOf(i) === "decide" && !list.includes(i));
+      if (waitM.length) h += sec("ממתין לתשובה", waitM, "");
+      if (decide.length) h += sec("להחליט יחד", decide, "");
+      const lateAuto = open.filter(i => i.dueAuto && i.due && i.due < T).length;
+      if (W && lateAuto >= 3) h += `<div class="card">${IC.cal}<p>${lateAuto} משימות מהמחברת עברו את המועד שלהן. לסדר את כל המועדים מחדש לפי הזמן שנשאר לחתונה?</p><button class="btn" id="resq" style="min-height:40px">סידור מחדש</button></div>`;
+    }
     else if (S.range === "tomorrow") { list = mine.filter(i => i.due === T1); h += sec("מחר", list, "אין לך משימות למחר"); }
     else if (S.range === "week") {
       list = mine.filter(i => i.due && i.due <= T7);
@@ -580,6 +602,7 @@ function bindView(v) {
   v.onclick = e => {
     if (e.target.closest("#pu")) return enablePush();
     if (e.target.closest("#wai")) return openWa(infoText());
+    if (e.target.closest("#resq")) { if (wait()) return; setWedding(S.board.wedding).then(() => toast("המועדים סודרו מחדש לפי הזמן שנשאר")); return; }
     const ih = e.target.closest(".ih"); if (ih) { const it = S.items.find(x => x.id === ih.dataset.id); if (it) editItem(it); return; }
     if (e.target.closest("#wd")) { if (!wait()) settings(true); return; }
     if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], S.view === "today" ? ({ today: "מה יש לי היום:", tomorrow: "מה יש לי מחר:", week: "מה יש לי השבוע:", all: "המשימות שלי:" })[S.range] : "מה צריך לעשות היום:"));
@@ -640,6 +663,8 @@ function editItem(i, asking) {
       ${A.q ? `<div class="qbox"><p class="qt">${esc(i.title)}</p>${A.f.map(field).join("")}<p class="hint" style="margin:0">כשממלאים "${esc(A.f[0][1])}" המשימה מסומנת כבוצעה, והפרטים נשמרים בלשונית "פרטים".</p></div>` : ""}
       ${C ? `<div class="cmp"><div class="cmph"><b>טבלת השוואה</b><span class="num" id="o_n"></span></div><div id="opts"></div><button class="btn sec wide" id="o_add">${IC.plus}הוספת אפשרות</button>${C.close ? `<p class="hint" style="margin:0">"בחרנו בזה" ממלא את המשימה של הסגירה ומסמן את שתיהן כבוצעו.</p>` : ""}</div>` : ""}
       <div class="fld"><label for="f_t">מה צריך</label><textarea class="inp" id="f_t" rows="2">${esc(i.title)}</textarea></div>
+      <div class="fld"><span class="lb">סטטוס</span><div class="seg" data-f="st">${[...Object.entries(ST), ["done", "בוצע"]].map(([k, v]) => `<button class="chip${stOf(i) === k ? " on" : ""}" data-k="${k}" aria-pressed="${stOf(i) === k}">${v}</button>`).join("")}</div>
+        <input class="inp${stOf(i) === "waiting" ? "" : " hidden"}" id="f_wait" value="${esc(i.wait || "")}" placeholder="ממה מחכים? למשל: הצעת מחיר מאביתר" aria-label="ממה מחכים" autocomplete="off"></div>
       ${A.q ? "" : `<details class="more"${filled(i) ? " open" : ""}><summary>פרטים (לא חובה): איש קשר, טלפון, מחיר</summary><div class="qbox">${A.f.map(field).join("")}</div></details>`}
       <div class="fld"><span class="lb">דחיפות</span><div class="seg" data-f="pri">${Object.entries(PRI).map(([k, v]) => `<button class="chip${priOf(i) === +k ? " on" : ""}" data-k="${k}" aria-pressed="${priOf(i) === +k}">${v}</button>`).join("")}</div></div>
       <div class="fld"><span class="lb">סוג</span><div class="seg" data-f="kind">${Object.entries(K).map(([k, v]) => `<button class="chip${i.kind === k ? " on" : ""}" data-k="${k}" aria-pressed="${i.kind === k}">${v}</button>`).join("")}</div></div>
@@ -650,8 +675,16 @@ function editItem(i, asking) {
       ${i.before != null ? `<p class="hint" style="margin:0">לפי המחברת: ${esc(fmtBefore(i.before))}${i.dueAuto && S.board.wedding ? ". התאריך זז לבד אם משנים את תאריך החתונה" : ""}.</p>` : ""}
       <p class="hint" style="margin:0">עם תאריך ושעה תגיע התראה לטלפון של שניכם. לתזכורת בלי שעה ההתראה מגיעה בשעה 9:00.</p>
       <button class="btn wide" id="f_s">שמירה</button>
+      <div class="fld"><span class="lb">הערות והיסטוריה</span><div class="notes" id="f_notes"></div>
+        <div class="row"><input class="inp grow" id="f_nt" placeholder="למשל: שלחנו מייל לאביתר" aria-label="הערה חדשה" autocomplete="off"><button class="btn sec" id="f_na" style="min-height:48px">הוספה</button></div></div>
       <div class="acts"><button class="btn sec" id="f_w">${IC.chat}שליחה בוואטסאפ</button><a class="btn sec" id="f_c" target="_blank" rel="noopener" href="${esc(calUrl(i))}">${IC.cal}הוספה ליומן</a><button class="btn quiet" id="f_x" style="color:var(--late)">${IC.trash}מחיקה</button></div>`;
-    const pick = { kind: i.kind, people: ppl(i), event: i.event, pri: String(priOf(i)) };
+    const pick = { kind: i.kind, people: ppl(i), event: i.event, pri: String(priOf(i)), st: stOf(i) };
+    // notes: saved at once, each with who and when
+    let notes = notesOf(i);
+    const drawNotes = () => { const who = n => ((S.board.memberInfo || {})[n.by] || {}).n || (n.by === "agent" ? "Muse" : ""); $("#f_notes", sb).innerHTML = notes.length ? notes.slice().reverse().map(n => `<div class="note"><div>${linkify(n.t)}</div><div class="hint num" style="margin:2px 0 0">${esc(who(n))}${who(n) ? " · " : ""}${esc(new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(n.at)))}</div></div>`).join("") : `<p class="hint" style="margin:0">עוד אין הערות. כאן שומרים מה קרה, בלי לשנות את הכותרת.</p>`; };
+    drawNotes();
+    const addNote = () => { const t = $("#f_nt", sb).value.trim(); if (!t || wait()) return; notes = [...notes, { t: t.slice(0, 600), by: S.user.uid, at: Date.now() }].slice(-60); DB.updItem(S.bid, i.id, { notes }); $("#f_nt", sb).value = ""; drawNotes(); };
+    $("#f_na", sb).onclick = addNote; $("#f_nt", sb).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addNote(); } });
     // the options table
     const readOpts = () => { $$(".opt", sb).forEach(r => { const o = opts.find(x => x.id === r.dataset.oid); if (!o) return; $$("[data-o]", r).forEach(x => { const t = x.value.trim(); if (x.dataset.o === "price") { const n = parseFloat(t.replace(/[^\d.]/g, "")); o.price = t ? (isNaN(n) ? t : n) : null; } else o[x.dataset.o] = t; }); }); return opts.filter(o => o.name || o.phone || o.price || o.note); };
     const cheapest = () => { const p = opts.filter(o => typeof o.price === "number"); return p.length > 1 ? p.reduce((m, o) => o.price < m.price ? o : m).id : null; };
@@ -685,14 +718,16 @@ function editItem(i, asking) {
     }
     $$(".seg", sb).forEach(g => g.onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return;
       if (g.dataset.multi) { const k = b.dataset.k, s = new Set(pick.people); if (s.has(k)) { if (s.size === 1) { toast("צריך לבחור לפחות אדם אחד"); return; } s.delete(k); } else s.add(k); pick.people = Object.keys(P).filter(x => s.has(x)); $$("[data-k]", g).forEach(x => { const on = s.has(x.dataset.k); x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); }); }
-      else { pick[g.dataset.f] = b.dataset.k; $$("[data-k]", g).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); } wa(b, [{ transform: "scale(.94)" }, { transform: "none" }], { duration: 220 }); });
+      else { pick[g.dataset.f] = b.dataset.k; $$("[data-k]", g).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); if (g.dataset.f === "st") { const w = $("#f_wait", sb); w.classList.toggle("hidden", b.dataset.k !== "waiting"); if (b.dataset.k === "waiting") w.focus(); } } wa(b, [{ transform: "scale(.94)" }, { transform: "none" }], { duration: 220 }); });
     $("#f_s", sb).onclick = () => {
       if (wait()) return;
       const n = Object.assign({}, i, pick, { title: $("#f_t", sb).value.trim() || i.title, due: $("#f_d", sb).value || null, time: $("#f_h", sb).value || null });
       const ans = {}; $$("[data-ans]", sb).forEach(x => { const t = x.value.trim(); if (t) ans[x.dataset.ans] = A.f.find(f => f[0] === x.dataset.ans)[2] === "m" ? (parseFloat(t.replace(/[^\d.]/g, "")) || t) : t; });
-      const nowDone = A.q && !i.done && ans[A.f[0][0]] ? true : null;
-      const ra = nowDone ? null : remAtOf(n);
-      DB.updItem(S.bid, i.id, { ...(C ? { opts: readOpts() } : {}), ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
+      const stDone = pick.st === "done", stOpen = pick.st !== "done";
+      const nowDone = stDone && !i.done ? true : A.q && !i.done && ans[A.f[0][0]] && pick.st === "todo" ? true : null;
+      const reopen = i.done && stOpen && pick.st !== stOf(i);
+      const ra = nowDone || (i.done && !reopen) ? null : remAtOf(Object.assign({}, n, { done: false }));
+      DB.updItem(S.bid, i.id, { ...(C ? { opts: readOpts() } : {}), ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), ...(reopen ? { done: false, doneAt: null } : {}), st: stOpen ? pick.st : (ST[i.st] ? i.st : "todo"), wait: pick.st === "waiting" ? ($("#f_wait", sb).value.trim().slice(0, 200) || null) : null, title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
       closeSheet(); toast(nowDone ? "נשמר והמשימה בוצעה" : "נשמר");
     };
     if (asking) setTimeout(() => { const f = $("[data-ans]", sb); if (f) f.focus(); }, 320);
