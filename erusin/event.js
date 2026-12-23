@@ -1,0 +1,307 @@
+/* חתונה: לשונית "האירוע" - אורחים, הושבה, לו"ז יום החתונה ומסמכים.
+   נטען לפני app.js, ומשתמש בעזרים שלו (S, DB, $, esc, sheet...) רק בזמן ריצה. */
+"use strict";
+const DAY_URL = "https://us-central1-soldier-management-76628.cloudfunctions.net/erusinDay";
+const RSVP = { pending: "לא ענו", yes: "מגיעים", maybe: "אולי", no: "לא מגיעים" };
+const SUBS = [["guests", "אורחים"], ["seat", "הושבה"], ["day", "לו\"ז היום"], ["docs", "מסמכים"]];
+const DOCK = { contract: "חוזה", quote: "הצעת מחיר", receipt: "קבלה", rabbanut: "רבנות", other: "אחר" };
+const FOODS = ["צמחוני", "טבעוני", "ללא גלוטן", "אלרגיה לאגוזים", "כשרות מהדרין", "ילד"];
+const sideName = k => k === "me" ? "צד " + P.me : k === "wife" ? "צד " + P.wife : "משותף";
+const gN = g => Math.max(1, Math.min(50, Math.round(num(g.count) || 1)));
+const guestsAll = () => S.guests || [];
+const tablesAll = () => (Array.isArray(S.board && S.board.tables) ? S.board.tables : []).filter(t => t && t.id);
+const dayAll = () => (Array.isArray(S.board && S.board.day) ? S.board.day : []).filter(x => x && x.id).sort((a, b) => (a.time || "99") < (b.time || "99") ? -1 : 1);
+const groupsAll = () => [...new Set(guestsAll().map(g => (g.group || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"));
+const seatedLoad = id => guestsAll().filter(g => g.table === id && g.rsvp !== "no").reduce((s, g) => s + gN(g), 0);
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+
+function guestStats() {
+  const G = guestsAll(), sum = f => G.filter(f).reduce((s, g) => s + gN(g), 0);
+  return { invited: sum(() => true), yes: sum(g => g.rsvp === "yes"), no: sum(g => g.rsvp === "no"), maybe: sum(g => g.rsvp === "maybe"), pending: sum(g => !RSVP[g.rsvp] || g.rsvp === "pending"),
+    shuttle: sum(g => g.shuttle && g.rsvp !== "no"), food: G.filter(g => g.food && g.rsvp !== "no").length, me: sum(g => g.side === "me"), wife: sum(g => g.side === "wife"), both: sum(g => !g.side || g.side === "both"),
+    commit: num(S.board && S.board.guestCommit), families: G.length };
+}
+
+/* ---------- the tab ---------- */
+function eventHtml() {
+  const sub = SUBS.some(([k]) => k === S.esub) ? S.esub : "guests";
+  const head = `<div class="who" role="group" aria-label="האירוע">${SUBS.map(([k, n]) => `<button class="chip${sub === k ? " on" : ""}" data-esub="${k}" aria-pressed="${sub === k}">${n}</button>`).join("")}</div>`;
+  return head + (sub === "guests" ? guestsHtml() : sub === "seat" ? seatHtml() : sub === "day" ? dayHtml() : docsHtml());
+}
+
+function guestsHtml() {
+  const st = guestStats(), G = guestsAll(), f = S.gf || "all";
+  const expect = st.yes + st.maybe + st.pending, pct = st.commit ? Math.min(100, Math.round(st.yes / st.commit * 100)) : 0;
+  let h = `<div class="ibox money"><div class="mgrid"><div><span class="il">מוזמנים</span><b class="num">${st.invited}</b></div><div><span class="il">אישרו הגעה</span><b class="num">${st.yes}</b></div><div><span class="il">לא ענו או אולי</span><b class="num">${st.pending + st.maybe}</b></div><div><span class="il">לא מגיעים</span><b class="num">${st.no}</b></div></div>
+    <div class="irow"><span class="il">התחייבות לאולם</span><button class="mbtn num" id="g_commit">${st.commit ? st.commit + " איש" : "קביעה"}${IC.edit}</button></div>
+    ${st.commit ? `<div class="bar2" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="hint num" style="margin:0 0 6px">${st.yes} אישרו מתוך ${st.commit}${expect > st.commit ? ` · אם כל מי שלא ענה יגיע: ${expect}, יותר מההתחייבות` : expect < st.commit ? ` · גם אם כולם יגיעו: ${expect}, פחות מההתחייבות` : ""}</p>` : ""}
+    <p class="hint num" style="margin:0 0 8px">${sideName("me")} ${st.me} · ${sideName("wife")} ${st.wife} · משותף ${st.both}${st.shuttle ? ` · הסעה ${st.shuttle}` : ""}${st.food ? ` · רגישויות אוכל ${st.food}` : ""}</p></div>`;
+  h += `<div class="acts" style="margin-top:12px"><button class="btn" id="g_add">${IC.plus}אורח</button>${"contacts" in navigator && "select" in (navigator.contacts || {}) ? `<button class="btn sec" id="g_ct">${IC.users}מאנשי הקשר</button>` : ""}<button class="btn sec" id="g_paste">הדבקת רשימה</button></div>`;
+  if (!G.length) return h + `<p class="empty" style="margin-top:14px">עוד אין אורחים. מוסיפים אחד אחד, מאנשי הקשר בטלפון, או מדביקים רשימה (שורה לכל אחד).</p>`;
+  const counts = { all: G.length, pending: G.filter(g => !RSVP[g.rsvp] || g.rsvp === "pending" || g.rsvp === "maybe").length, yes: G.filter(g => g.rsvp === "yes").length, no: G.filter(g => g.rsvp === "no").length };
+  h += `<div class="who" role="group" aria-label="סינון">${[["all", "הכל"], ["pending", "לא ענו"], ["yes", "מגיעים"], ["no", "לא מגיעים"]].map(([k, n]) => `<button class="chip${f === k ? " on" : ""}" data-gf="${k}" aria-pressed="${f === k}">${n} <span class="num">${counts[k]}</span></button>`).join("")}</div>
+    <input class="inp" id="g_q" placeholder="חיפוש לפי שם, קבוצה או טלפון" aria-label="חיפוש אורחים" value="${esc(S.gq || "")}" style="margin-top:8px" autocomplete="off">`;
+  const show = G.filter(g => f === "all" || (f === "pending" ? (!RSVP[g.rsvp] || g.rsvp === "pending" || g.rsvp === "maybe") : g.rsvp === f));
+  const byGroup = {}; show.forEach(g => { const k = (g.group || "").trim() || "בלי קבוצה"; (byGroup[k] = byGroup[k] || []).push(g); });
+  const tn = Object.fromEntries(tablesAll().map(t => [t.id, t.name]));
+  h += Object.keys(byGroup).sort((a, b) => a === "בלי קבוצה" ? 1 : b === "בלי קבוצה" ? -1 : a.localeCompare(b, "he")).map(k => {
+    const list = byGroup[k].sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
+    return `<div class="ggroup"><div class="vgh">${esc(k)} <small class="num">${list.reduce((s, g) => s + gN(g), 0)}</small></div><div class="list">${list.map(g => `<div class="grow2" data-gid="${esc(g.id)}" data-q="${esc(((g.name || "") + " " + (g.group || "") + " " + (g.phone || "")).toLowerCase())}">
+        <button class="gmain" data-gopen><b>${esc(g.name || "בלי שם")}</b>${gN(g) > 1 ? `<span class="tag num">${gN(g)} איש</span>` : ""}<span class="gtags"><span class="tag rs-${esc(RSVP[g.rsvp] ? g.rsvp : "pending")}">${esc(RSVP[g.rsvp] || RSVP.pending)}</span><span class="tag">${esc(sideName(g.side))}</span>${g.table && tn[g.table] ? `<span class="tag">${esc(tn[g.table])}</span>` : ""}${g.shuttle ? `<span class="tag">הסעה</span>` : ""}${g.food ? `<span class="tag">${esc(g.food)}</span>` : ""}</span></button>
+        ${waNum(g.phone) ? `<a class="ibtn" href="https://wa.me/${waNum(g.phone)}?text=${encodeURIComponent(rsvpMsg(g))}" target="_blank" rel="noopener" aria-label="בקשת אישור הגעה מ${esc(g.name)} בוואטסאפ">${IC.chat}</a>` : ""}</div>`).join("")}</div></div>`;
+  }).join("");
+  return h + `<button class="btn sec wide" id="g_wa" style="margin-top:14px">${IC.chat}שליחת סיכום האורחים בוואטסאפ</button>`;
+}
+function rsvpMsg(g) {
+  const W = S.board.wedding, d = W ? new Intl.DateTimeFormat("he-IL", { weekday: "long", day: "numeric", month: "long" }).format(parse(W)) : "";
+  return `היי ${(g.name || "").split(" ")[0]}, נשמח לראות אותך בחתונה של ${P.me} ו${P.wife}${d ? " ב" + d : ""}. מגיעים? וכמה תהיו?`;
+}
+
+function seatHtml() {
+  const T = tablesAll(), G = guestsAll().filter(g => g.rsvp !== "no"), total = G.reduce((s, g) => s + gN(g), 0), seated = G.filter(g => g.table && T.some(t => t.id === g.table)).reduce((s, g) => s + gN(g), 0);
+  const cap = T.reduce((s, t) => s + (num(t.size) || 0), 0);
+  const un = {}; G.filter(g => !g.table || !T.some(t => t.id === g.table)).forEach(g => { const k = (g.group || "").trim() || "בלי קבוצה"; un[k] = (un[k] || 0) + gN(g); });
+  let h = `<div class="ibox money"><div class="mgrid"><div><span class="il">שולחנות</span><b class="num">${T.length}</b></div><div><span class="il">מקומות</span><b class="num">${cap}</b></div><div><span class="il">הושבו</span><b class="num">${seated}</b></div><div><span class="il">עוד לא הושבו</span><b class="num">${total - seated}</b></div></div>
+    ${cap && total > cap ? `<p class="hint" style="margin:0 0 8px;color:var(--late)">יש ${total} אורחים (בלי מי שלא מגיע) ורק ${cap} מקומות.</p>` : ""}</div>`;
+  if (Object.keys(un).length) h += `<p class="hint" style="margin:12px 4px 0">עוד לא הושבו: ${Object.entries(un).map(([k, n]) => esc(k) + " " + n).join(" · ")}</p>`;
+  h += `<div class="acts" style="margin-top:12px"><button class="btn" id="t_add">${IC.plus}שולחן</button><button class="btn sec" id="t_many">כמה שולחנות</button></div>`;
+  if (!T.length) return h + `<p class="empty" style="margin-top:14px">עוד אין שולחנות. מוסיפים שולחנות, ואז מושיבים בכל שולחן קבוצות שלמות או אורחים בודדים.</p>`;
+  return h + `<div class="tgrid">${T.map(t => { const load = seatedLoad(t.id), size = num(t.size) || 0, over = size && load > size, names = guestsAll().filter(g => g.table === t.id && g.rsvp !== "no");
+    return `<button class="tcard${over ? " over" : ""}" data-tid="${esc(t.id)}"><b>${esc(t.name || "שולחן")}</b><span class="num">${load}/${size || "?"}${over ? " · חריגה" : ""}</span><span class="bar2"><i style="width:${size ? Math.min(100, Math.round(load / size * 100)) : 0}%"></i></span><span class="tnames">${esc(names.slice(0, 3).map(g => g.name).join(", "))}${names.length > 3 ? " ועוד " + (names.length - 3) : ""}</span></button>`; }).join("")}</div>`;
+}
+
+function dayHtml() {
+  const D = dayAll(), tok = S.board.dayTok;
+  let h = D.length ? `<div class="tline">${D.map(x => `<button class="titem" data-did="${esc(x.id)}"><span class="ttime num">${esc(x.time || "")}</span><span class="tdot" aria-hidden="true"></span><span class="tbody"><b>${esc(x.what || "")}</b>${x.place ? `<span>${esc(x.place)}</span>` : ""}${x.who ? `<span>${esc(x.who)}${x.phone ? " · " + esc(x.phone) : ""}</span>` : ""}</span></button>`).join("")}</div>`
+    : `<p class="empty" style="margin-top:14px">עוד אין לו"ז. אפשר להתחיל מלו"ז לדוגמה ולשנות, או להוסיף שלב אחר שלב.</p>`;
+  h += `<div class="acts" style="margin-top:12px"><button class="btn" id="d_add">${IC.plus}שלב</button>${D.length ? "" : `<button class="btn sec" id="d_tpl">לו"ז לדוגמה</button>`}${D.length ? `<button class="btn sec" id="d_wa">${IC.chat}שליחה בוואטסאפ</button>` : ""}</div>`;
+  h += `<div class="ibox" style="margin-top:14px;padding:12px 14px"><b>שיתוף לספקים ולמשפחה, בלי חשבון</b>${tok ? `<p class="hint" style="margin:6px 0">כל מי שיש לו את הקישור רואה את הלו"ז (רק לקריאה, בלי המשימות והכסף).</p><code class="key" id="d_link">${esc(DAY_URL + "?t=" + tok)}</code><div class="acts" style="margin-top:8px"><button class="btn sec" id="d_cp">העתקת הקישור</button><button class="btn sec" id="d_sh">${IC.chat}שליחה</button><button class="btn quiet" id="d_off" style="color:var(--late)">ביטול הקישור</button></div>` : `<p class="hint" style="margin:6px 0">קישור שאפשר לשלוח לצלם, ללהקה ולמשפחה. הם יראו את הלו"ז המעודכן, בלי להתקין כלום.</p><button class="btn sec" id="d_on">יצירת קישור</button>`}</div>`;
+  return h;
+}
+function dayText() {
+  const W = S.board.wedding;
+  return `לו"ז יום החתונה${W ? " · " + new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W)) : ""}\n` + dayAll().map(x => `${x.time || ""}  ${x.what || ""}${x.place ? " · " + x.place : ""}${x.who ? " · " + x.who : ""}${x.phone ? " " + x.phone : ""}`).join("\n");
+}
+
+function docsHtml() {
+  const D = (S.docs || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  let h = `<div class="acts" style="margin-top:12px"><label class="btn" for="doc_f">${IC.plus}העלאת מסמך או תמונה</label><input type="file" id="doc_f" accept="image/*,application/pdf" class="hidden"></div>
+    <p class="hint" style="margin:6px 4px 0">חוזים, הצעות מחיר, אישורי רבנות וצילומי קבלות. תמונות מוקטנות לבד, וקובץ PDF עד 5 MB.</p>`;
+  if (!D.length) return h + `<p class="empty" style="margin-top:14px">עוד אין מסמכים.</p>`;
+  h += `<input class="inp" id="doc_q" placeholder="חיפוש לפי שם, ספק או סוג" aria-label="חיפוש מסמכים" style="margin-top:12px" autocomplete="off">`;
+  return h + `<div class="list" style="margin-top:10px">${D.map(d => `<button class="drow" data-docid="${esc(d.id)}" data-q="${esc(((d.name || "") + " " + (d.vname || "") + " " + (DOCK[d.kind] || "")).toLowerCase())}"><span class="dic">${/^image\//.test(d.type || "") ? ic('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 3 3 3-3 5 5"/>') : IC.link}</span><span class="dbody"><b>${esc(d.name || "מסמך")}</b><span>${esc(DOCK[d.kind] || DOCK.other)}${d.vname ? " · " + esc(d.vname) : ""} · ${esc(new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric", year: "2-digit" }).format(new Date(d.at || Date.now())))} · ${esc(kb(d.size || 0))}</span></span></button>`).join("")}</div>`;
+}
+
+/* ---------- clicks, typing ---------- */
+function eventInput(e) {
+  const id = e.target.id;
+  if (id === "g_q" || id === "doc_q") {
+    const q = e.target.value.trim().toLowerCase(); if (id === "g_q") S.gq = e.target.value;
+    $$(id === "g_q" ? ".grow2" : ".drow").forEach(r => r.classList.toggle("hidden", !!q && !r.dataset.q.includes(q)));
+    if (id === "g_q") $$(".ggroup").forEach(g => g.classList.toggle("hidden", !g.querySelector(".grow2:not(.hidden)")));
+  }
+}
+function eventChange(e) { if (e.target.id === "doc_f" && e.target.files && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; uploadDoc(f); } }
+function eventClick(e) {
+  const t = e.target, hit = s => t.closest(s);
+  const es = hit("[data-esub]"); if (es) { S.esub = es.dataset.esub; draw(); return true; }
+  if (hit("label[for=doc_f]") || hit("#doc_f")) return false;
+  if ((hit("#g_add") || hit("#g_ct") || hit("#g_paste") || hit("#g_commit") || hit("#t_add") || hit("#t_many") || hit("[data-tid]") || hit("#d_add") || hit("#d_tpl") || hit("[data-did]") || hit("#d_on") || hit("#d_off") || hit("[data-gopen]") || hit("[data-docid]")) && wait()) return true;
+  if (hit("#g_add")) { editGuest(null); return true; }
+  if (hit("#g_paste")) { pasteGuests(); return true; }
+  if (hit("#g_ct")) { pickContacts(); return true; }
+  if (hit("#g_commit")) { numSheet("התחייבות לאולם", "כמה אורחים התחייבתם מול האולם", S.board.guestCommit, n => DB.updBoard(S.bid, { guestCommit: n })); return true; }
+  if (hit("#g_wa")) { const s = guestStats(); openWa(`אורחים לחתונה\nמוזמנים: ${s.invited}\nאישרו: ${s.yes}\nלא ענו או אולי: ${s.pending + s.maybe}\nלא מגיעים: ${s.no}${s.commit ? "\nהתחייבות לאולם: " + s.commit : ""}${s.shuttle ? "\nהסעה: " + s.shuttle : ""}\n${sideName("me")}: ${s.me} · ${sideName("wife")}: ${s.wife} · משותף: ${s.both}`); return true; }
+  const gf = hit("[data-gf]"); if (gf) { S.gf = gf.dataset.gf; draw(); return true; }
+  const go = hit("[data-gopen]"); if (go) { const g = guestsAll().find(x => x.id === go.closest("[data-gid]").dataset.gid); if (g) editGuest(g); return true; }
+  if (hit("#t_add")) { const T = tablesAll(); saveTables([...T, { id: rnd(6), name: "שולחן " + (T.length + 1), size: 12 }]); return true; }
+  if (hit("#t_many")) { manyTables(); return true; }
+  const tc = hit("[data-tid]"); if (tc) { const tb = tablesAll().find(x => x.id === tc.dataset.tid); if (tb) editTable(tb); return true; }
+  if (hit("#d_add")) { editDay(null); return true; }
+  if (hit("#d_tpl")) { const T = [["09:00", "התארגנות הכלה: איפור ושיער", ""], ["10:00", "התארגנות החתן", ""], ["13:00", "צילומי זוגיות ומשפחה", "הצלם"], ["17:30", "קבלת פנים", "האולם"], ["18:30", "חופה וקידושין", "הרב"], ["19:15", "כניסה לאולם וריקודים ראשונים", "הלהקה"], ["19:45", "ארוחה", "האולם"], ["21:00", "סבב ריקודים", "הלהקה"], ["23:30", "סיום", ""]];
+    DB.updBoard(S.bid, { day: T.map(([time, what, who]) => ({ id: rnd(6), time, what, who, phone: "", place: "" })) }); toast("נוסף לו\"ז לדוגמה. לוחצים על כל שלב כדי לשנות"); return true; }
+  const di = hit("[data-did]"); if (di) { const x = dayAll().find(y => y.id === di.dataset.did); if (x) editDay(x); return true; }
+  if (hit("#d_wa")) { openWa(dayText()); return true; }
+  if (hit("#d_on")) { DB.updBoard(S.bid, { dayTok: rnd(20) }); toast("נוצר קישור"); return true; }
+  if (hit("#d_off")) { DB.updBoard(S.bid, { dayTok: null }); toast("הקישור בוטל. מי שקיבל אותו כבר לא יראה את הלו\"ז"); return true; }
+  if (hit("#d_cp")) { try { navigator.clipboard.writeText(DAY_URL + "?t=" + S.board.dayTok).then(() => toast("הקישור הועתק")); } catch (_) {} return true; }
+  if (hit("#d_sh")) { openWa(`הלו"ז של החתונה, מתעדכן כאן:\n${DAY_URL}?t=${S.board.dayTok}`); return true; }
+  const dr = hit("[data-docid]"); if (dr) { const d = (S.docs || []).find(x => x.id === dr.dataset.docid); if (d) openDoc(d); return true; }
+  return false;
+}
+
+/* ---------- sheets ---------- */
+const seg = (id, obj, cur) => `<div class="seg" id="${id}">${Object.entries(obj).map(([k, n]) => `<button class="chip${cur === k ? " on" : ""}" data-k="${k}" aria-pressed="${cur === k}">${esc(n)}</button>`).join("")}</div>`;
+const segVal = (box, init) => { let v = init; box.onclick = e => { const b = e.target.closest("[data-k]"); if (!b) return; v = b.dataset.k; $$("[data-k]", box).forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); }; return () => v; };
+function numSheet(title, label, cur, save) {
+  sheet(title, sb => {
+    sb.innerHTML = `<div class="fld"><label for="n_v">${esc(label)}</label><input class="inp num" id="n_v" inputmode="numeric" value="${esc(num(cur) ?? "")}"></div><button class="btn wide" id="n_s">שמירה</button>`;
+    $("#n_s", sb).onclick = () => { save(toNum($("#n_v", sb).value)); closeSheet(); toast("נשמר"); };
+    setTimeout(() => $("#n_v", sb).focus(), 300);
+  });
+}
+function editGuest(g) {
+  const isNew = !g; g = Object.assign({ name: "", phone: "", side: "both", group: "", count: 1, rsvp: "pending", shuttle: false, food: "", table: null, note: "" }, g || {});
+  sheet(isNew ? "אורח חדש" : (g.name || "אורח"), sb => {
+    sb.innerHTML = `<div class="fld"><label for="gu_n">שם</label><input class="inp" id="gu_n" value="${esc(g.name)}" autocomplete="off"></div>
+      <div class="fld"><span class="lb">הגעה</span>${seg("gu_r", RSVP, RSVP[g.rsvp] ? g.rsvp : "pending")}</div>
+      <div class="two"><div class="fld"><label for="gu_c">כמה איש</label><input class="inp num" id="gu_c" inputmode="numeric" value="${gN(g)}"></div><div class="fld"><label for="gu_p">טלפון</label><input class="inp" id="gu_p" type="tel" inputmode="tel" value="${esc(g.phone || "")}" autocomplete="off"></div></div>
+      <div class="fld"><span class="lb">צד</span>${seg("gu_side", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, g.side || "both")}</div>
+      <div class="fld"><label for="gu_g">קבוצה</label><input class="inp" id="gu_g" list="gu_gl" value="${esc(g.group || "")}" placeholder="משפחה, חברים, עבודה, צבא..." autocomplete="off"><datalist id="gu_gl">${groupsAll().map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      <div class="two"><div class="fld"><label for="gu_f">רגישות באוכל</label><input class="inp" id="gu_f" list="gu_fl" value="${esc(g.food || "")}" autocomplete="off"><datalist id="gu_fl">${FOODS.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+        <div class="fld"><label for="gu_t">שולחן</label><select class="inp" id="gu_t"><option value="">בלי</option>${tablesAll().map(t => `<option value="${esc(t.id)}"${g.table === t.id ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select></div></div>
+      <div class="row"><span class="grow">צריכים הסעה</span><button class="sw${g.shuttle ? " on" : ""}" id="gu_sh" role="switch" aria-checked="${!!g.shuttle}" aria-label="הסעה"></button></div>
+      <div class="fld"><label for="gu_no">הערה</label><input class="inp" id="gu_no" value="${esc(g.note || "")}" autocomplete="off"></div>
+      <button class="btn wide" id="gu_save">שמירה</button>
+      <div class="acts">${waNum(g.phone) ? `<a class="btn sec" href="https://wa.me/${waNum(g.phone)}?text=${encodeURIComponent(rsvpMsg(g))}" target="_blank" rel="noopener">${IC.chat}בקשת אישור הגעה</a>` : ""}${isNew ? "" : `<button class="btn quiet" id="gu_x" style="color:var(--late)">${IC.trash}מחיקה</button>`}</div>`;
+    const rsvpGet = segVal($("#gu_r", sb), RSVP[g.rsvp] ? g.rsvp : "pending"), sideGet = segVal($("#gu_side", sb), g.side || "both");
+    $("#gu_sh", sb).onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); e.currentTarget.setAttribute("aria-checked", on); };
+    $("#gu_save", sb).onclick = () => {
+      const name = $("#gu_n", sb).value.trim(); if (!name) { toast("צריך שם"); $("#gu_n", sb).focus(); return; }
+      const o = { name: name.slice(0, 80), rsvp: rsvpGet(), count: Math.max(1, Math.min(50, Math.round(toNum($("#gu_c", sb).value) || 1))), phone: $("#gu_p", sb).value.trim().slice(0, 30), side: sideGet(), group: $("#gu_g", sb).value.trim().slice(0, 40),
+        food: $("#gu_f", sb).value.trim().slice(0, 60), table: $("#gu_t", sb).value || null, shuttle: $("#gu_sh", sb).classList.contains("on"), note: $("#gu_no", sb).value.trim().slice(0, 300) };
+      if (o.rsvp === "no") o.table = null;
+      if (isNew) DB.addGuests(S.bid, [Object.assign(o, { at: Date.now(), by: S.user.uid })]); else DB.updGuest(S.bid, g.id, o);
+      if (o.table) { const t = tablesAll().find(x => x.id === o.table), load = seatedLoad(o.table) - (g.table === o.table && g.rsvp !== "no" ? gN(g) : 0) + o.count; if (t && num(t.size) && load > t.size) toast(`${t.name} עובר את הגודל: ${load} מתוך ${t.size}`); else toast("נשמר"); } else toast("נשמר");
+      closeSheet();
+    };
+    const x = $("#gu_x", sb); if (x) x.onclick = () => { closeSheet(); const keep = Object.assign({}, g); delete keep.id; DB.delGuest(S.bid, g.id); toast("נמחק", "ביטול", () => DB.addGuests(S.bid, [keep])); };
+    if (isNew) setTimeout(() => $("#gu_n", sb).focus(), 300);
+  });
+}
+// a list typed or pasted: a line per guest, "name, how many, phone" in any order
+function parseGuestLines(text) {
+  return text.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => {
+    const parts = l.split(/[,\t;]+/).map(x => x.trim()).filter(Boolean); let name = [], count = 1, phone = "";
+    parts.forEach(p => { const d = p.replace(/[^\d+]/g, ""); if (d.length >= 9 && /^[\d+\-\s()]+$/.test(p)) phone = p; else if (/^\d{1,2}$/.test(p)) count = +p; else name.push(p); });
+    return { name: name.join(" ").slice(0, 80) || l.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone };
+  }).filter(g => g.name);
+}
+function sideGroupFields(sb) {
+  return `<div class="fld"><span class="lb">צד</span>${seg("pg_s", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, "both")}</div>
+    <div class="fld"><label for="pg_g">קבוצה (לא חובה)</label><input class="inp" id="pg_g" list="pg_gl" placeholder="משפחה, חברים, עבודה..." autocomplete="off"><datalist id="pg_gl">${groupsAll().map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>`;
+}
+function pasteGuests() {
+  sheet("הדבקת רשימה", sb => {
+    sb.innerHTML = `<div class="fld"><label for="pg_t">שורה לכל אורח. אפשר להוסיף פסיק ואחריו כמה איש וטלפון</label><textarea class="inp" id="pg_t" rows="7" placeholder="משפחת כהן, 4&#10;דני לוי, 2, 050-1234567&#10;רותי"></textarea></div>
+      ${sideGroupFields(sb)}<p class="hint num" id="pg_n" style="margin:0"></p><button class="btn wide" id="pg_save">הוספה</button>`;
+    const side = segVal($("#pg_s", sb), "both");
+    $("#pg_t", sb).oninput = () => { const L = parseGuestLines($("#pg_t", sb).value); $("#pg_n", sb).textContent = L.length ? `${L.length} שורות, ${L.reduce((s, g) => s + g.count, 0)} איש` : ""; };
+    $("#pg_save", sb).onclick = () => {
+      const L = parseGuestLines($("#pg_t", sb).value); if (!L.length) return toast("הרשימה ריקה");
+      if (guestsAll().length + L.length > 1500) return toast("יותר מדי שורות");
+      const grp = $("#pg_g", sb).value.trim().slice(0, 40), sd = side(), at = Date.now();
+      DB.addGuests(S.bid, L.map(g => Object.assign(g, { side: sd, group: grp, rsvp: "pending", shuttle: false, food: "", table: null, note: "", at, by: S.user.uid })));
+      closeSheet(); toast(`נוספו ${L.length} אורחים`);
+    };
+    setTimeout(() => $("#pg_t", sb).focus(), 300);
+  });
+}
+async function pickContacts() {
+  let got = [];
+  try { got = await navigator.contacts.select(["name", "tel"], { multiple: true }); } catch (e) { return toast("לא הצלחתי לפתוח את אנשי הקשר"); }
+  const L = (got || []).map(c => ({ name: ((c.name || [])[0] || "").slice(0, 80), phone: ((c.tel || [])[0] || "").slice(0, 30), count: 1 })).filter(g => g.name || g.phone);
+  if (!L.length) return;
+  sheet(`${L.length} אנשי קשר`, sb => {
+    sb.innerHTML = `<p class="hint" style="margin:0">${esc(L.slice(0, 6).map(g => g.name || g.phone).join(", "))}${L.length > 6 ? " ועוד " + (L.length - 6) : ""}</p>${sideGroupFields(sb)}<button class="btn wide" id="pg_save">הוספה</button>`;
+    const side = segVal($("#pg_s", sb), "both");
+    $("#pg_save", sb).onclick = () => { const grp = $("#pg_g", sb).value.trim().slice(0, 40), sd = side(), at = Date.now(); DB.addGuests(S.bid, L.map(g => Object.assign(g, { name: g.name || g.phone, side: sd, group: grp, rsvp: "pending", shuttle: false, food: "", table: null, note: "", at, by: S.user.uid }))); closeSheet(); toast(`נוספו ${L.length} אורחים`); };
+  });
+}
+function saveTables(T) { return DB.updBoard(S.bid, { tables: T.map(t => ({ id: t.id, name: String(t.name || "").slice(0, 40), size: Math.max(1, Math.min(60, Math.round(num(t.size) || 12))) })) }); }
+function manyTables() {
+  sheet("כמה שולחנות", sb => {
+    sb.innerHTML = `<div class="two"><div class="fld"><label for="mt_n">כמה שולחנות</label><input class="inp num" id="mt_n" inputmode="numeric" value="10"></div><div class="fld"><label for="mt_s">מקומות בכל שולחן</label><input class="inp num" id="mt_s" inputmode="numeric" value="12"></div></div><button class="btn wide" id="mt_save">הוספה</button>`;
+    $("#mt_save", sb).onclick = () => { const n = Math.max(1, Math.min(80, Math.round(toNum($("#mt_n", sb).value) || 0))), size = Math.round(toNum($("#mt_s", sb).value) || 12), T = tablesAll();
+      saveTables([...T, ...Array.from({ length: n }, (_, k) => ({ id: rnd(6), name: "שולחן " + (T.length + k + 1), size }))]); closeSheet(); toast(`נוספו ${n} שולחנות`); };
+  });
+}
+function editTable(t) {
+  sheet(t.name || "שולחן", sb => {
+    const draw2 = () => {
+      const G = guestsAll().filter(g => g.rsvp !== "no"), here = G.filter(g => g.table === t.id), free = G.filter(g => !g.table || !tablesAll().some(x => x.id === g.table));
+      const load = here.reduce((s, g) => s + gN(g), 0), size = num(t.size) || 0;
+      const fg = {}; free.forEach(g => { const k = (g.group || "").trim() || "בלי קבוצה"; fg[k] = (fg[k] || 0) + gN(g); });
+      sb.innerHTML = `<div class="two"><div class="fld"><label for="tb_n">שם</label><input class="inp" id="tb_n" value="${esc(t.name || "")}" autocomplete="off"></div><div class="fld"><label for="tb_s">מקומות</label><input class="inp num" id="tb_s" inputmode="numeric" value="${esc(size || "")}"></div></div>
+        <p class="num" style="margin:0;font-weight:600${size && load > size ? ";color:var(--late)" : ""}">${load} מתוך ${size || "?"} מקומות${size && load > size ? " · חריגה של " + (load - size) : ""}</p>
+        <div class="fld"><span class="lb">יושבים כאן</span>${here.length ? `<div class="seated">${here.map(g => `<span class="tag stg">${esc(g.name)}${gN(g) > 1 ? " ×" + gN(g) : ""}<button class="ibtn sm" data-unseat="${esc(g.id)}" aria-label="להוריד את ${esc(g.name)} מהשולחן">${IC.close}</button></span>`).join("")}</div>` : `<p class="hint" style="margin:0">עוד אף אחד.</p>`}</div>
+        ${Object.keys(fg).length ? `<div class="fld"><span class="lb">להושיב קבוצה שלמה</span><div class="seg">${Object.entries(fg).map(([k, n]) => `<button class="chip" data-seatg="${esc(k)}">${esc(k)} <span class="num">${n}</span></button>`).join("")}</div></div>
+        <div class="fld"><span class="lb">או אורחים בודדים</span><div class="pickg">${free.slice(0, 120).map(g => `<label class="pg"><input type="checkbox" value="${esc(g.id)}"> ${esc(g.name)}${gN(g) > 1 ? " ×" + gN(g) : ""}${g.group ? ` <small class="hint">${esc(g.group)}</small>` : ""}</label>`).join("")}</div><button class="btn sec wide" id="tb_seat" style="margin-top:8px">הושבת המסומנים</button></div>` : `<p class="hint" style="margin:0">כל האורחים כבר הושבו.</p>`}
+        <button class="btn wide" id="tb_save">שמירה</button><div class="acts"><button class="btn quiet" id="tb_x" style="color:var(--late)">${IC.trash}מחיקת השולחן</button></div>`;
+      const seatIds = ids => { if (!ids.length) return; const add = ids.reduce((s, id) => s + gN(guestsAll().find(g => g.id === id) || {}), 0); DB.updGuests(S.bid, ids.map(id => [id, { table: t.id }])); if (size && load + add > size) toast(`${t.name} עובר את הגודל: ${load + add} מתוך ${size}`); setTimeout(draw2, 60); };
+      sb.onclick = e => {
+        const u = e.target.closest("[data-unseat]"); if (u) { DB.updGuest(S.bid, u.dataset.unseat, { table: null }); setTimeout(draw2, 60); return; }
+        const sg = e.target.closest("[data-seatg]"); if (sg) { const k = sg.dataset.seatg; seatIds(free.filter(g => ((g.group || "").trim() || "בלי קבוצה") === k).map(g => g.id)); return; }
+        if (e.target.closest("#tb_seat")) { seatIds($$(".pickg input:checked", sb).map(x => x.value)); return; }
+        if (e.target.closest("#tb_save")) { t.name = $("#tb_n", sb).value.trim() || t.name; t.size = toNum($("#tb_s", sb).value) || t.size; saveTables(tablesAll().map(x => x.id === t.id ? t : x)); closeSheet(); toast("נשמר"); return; }
+        if (e.target.closest("#tb_x")) { DB.updGuests(S.bid, guestsAll().filter(g => g.table === t.id).map(g => [g.id, { table: null }])); saveTables(tablesAll().filter(x => x.id !== t.id)); closeSheet(); toast("השולחן נמחק, והאורחים שלו חזרו לרשימת הלא מושבים"); }
+      };
+    };
+    draw2();
+  });
+}
+function editDay(x) {
+  const isNew = !x; x = Object.assign({ time: "", what: "", who: "", phone: "", place: "" }, x || {});
+  sheet(isNew ? "שלב חדש בלו\"ז" : (x.what || "שלב"), sb => {
+    sb.innerHTML = `<div class="two"><div class="fld"><label for="dy_t">שעה</label><input class="inp" id="dy_t" type="time" value="${esc(x.time || "")}"></div><div class="fld"><label for="dy_pl">איפה</label><input class="inp" id="dy_pl" value="${esc(x.place || "")}" autocomplete="off"></div></div>
+      <div class="fld"><label for="dy_w">מה קורה</label><input class="inp" id="dy_w" value="${esc(x.what || "")}" autocomplete="off"></div>
+      <div class="two"><div class="fld"><label for="dy_who">איש קשר</label><input class="inp" id="dy_who" value="${esc(x.who || "")}" placeholder="הצלם, הרב..." autocomplete="off"></div><div class="fld"><label for="dy_ph">טלפון</label><input class="inp" id="dy_ph" type="tel" inputmode="tel" value="${esc(x.phone || "")}" autocomplete="off"></div></div>
+      <button class="btn wide" id="dy_save">שמירה</button>${isNew ? "" : `<div class="acts"><button class="btn quiet" id="dy_x" style="color:var(--late)">${IC.trash}מחיקה</button></div>`}`;
+    $("#dy_save", sb).onclick = () => {
+      const what = $("#dy_w", sb).value.trim(); if (!what) { toast("מה קורה בשלב הזה?"); return; }
+      const o = { id: x.id || rnd(6), time: $("#dy_t", sb).value || "", what: what.slice(0, 120), place: $("#dy_pl", sb).value.trim().slice(0, 80), who: $("#dy_who", sb).value.trim().slice(0, 60), phone: $("#dy_ph", sb).value.trim().slice(0, 30) };
+      const D = dayAll(); DB.updBoard(S.bid, { day: isNew ? [...D, o] : D.map(y => y.id === o.id ? o : y) }); closeSheet(); toast("נשמר");
+    };
+    const del = $("#dy_x", sb); if (del) del.onclick = () => { DB.updBoard(S.bid, { day: dayAll().filter(y => y.id !== x.id) }); closeSheet(); toast("נמחק"); };
+    if (isNew) setTimeout(() => $("#dy_t", sb).focus(), 300);
+  });
+}
+
+/* ---------- documents: kept in the database itself, an image made smaller, a PDF split into parts ---------- */
+const PART = 900000;
+function shrinkImage(file) {
+  return new Promise((ok, no) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", 0.75)); };
+    img.onerror = () => { URL.revokeObjectURL(u); no(new Error("img")); }; img.src = u;
+  });
+}
+const readData = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(file); });
+function uploadDoc(file) {
+  const isImg = /^image\//.test(file.type), isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (!isImg && !isPdf) return toast("אפשר להעלות תמונה או PDF");
+  if (isPdf && file.size > 5 * 1048576) return toast("הקובץ גדול מ-5 MB");
+  if ((S.docs || []).length >= 80) return toast("יש כבר 80 מסמכים. כדאי למחוק ישנים");
+  sheet("מסמך חדש", sb => {
+    sb.innerHTML = `<div class="fld"><label for="dc_n">שם</label><input class="inp" id="dc_n" value="${esc(file.name.replace(/\.[^.]+$/, "").slice(0, 80))}" autocomplete="off"></div>
+      <div class="fld"><span class="lb">סוג</span>${seg("dc_k", DOCK, isImg ? "receipt" : "contract")}</div>
+      <div class="fld"><label for="dc_v">ספק (לא חובה)</label><select class="inp" id="dc_v"><option value="">בלי</option>${(S.vendors || []).map(v => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("")}</select></div>
+      <button class="btn wide" id="dc_save">שמירה</button><p class="hint" id="dc_st" style="margin:0"></p>`;
+    const kind = segVal($("#dc_k", sb), isImg ? "receipt" : "contract");
+    $("#dc_save", sb).onclick = async () => {
+      if (wait()) return; const b = $("#dc_save", sb); b.disabled = true; $("#dc_st", sb).textContent = "שומר...";
+      try {
+        const data = isImg ? await shrinkImage(file) : await readData(file), b64 = data.slice(data.indexOf(",") + 1), type = isImg ? "image/jpeg" : "application/pdf";
+        const parts = []; for (let k = 0; k < b64.length; k += PART) parts.push(b64.slice(k, k + PART));
+        const v = (S.vendors || []).find(x => x.id === $("#dc_v", sb).value);
+        await DB.addDoc(S.bid, { name: $("#dc_n", sb).value.trim().slice(0, 80) || file.name.slice(0, 80), kind: kind(), vendor: v ? v.id : null, vname: v ? v.name : "", type, size: Math.round(b64.length * 0.75), at: Date.now(), by: S.user.uid }, parts);
+        closeSheet(); toast("המסמך נשמר");
+      } catch (e) { console.warn(e); b.disabled = false; $("#dc_st", sb).textContent = "השמירה לא הצליחה. נסו שוב"; }
+    };
+  });
+}
+async function docBlob(d) { const parts = await DB.docParts(S.bid, d.id, d.chunks || 1), bin = atob(parts.join("")), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); return new Blob([u8], { type: d.type || "application/octet-stream" }); }
+function openDoc(d) {
+  sheet(d.name || "מסמך", sb => {
+    sb.innerHTML = `<div id="dv_view" class="dview"><p class="hint" style="margin:0">טוען...</p></div>
+      <div class="fld"><label for="dv_n">שם</label><input class="inp" id="dv_n" value="${esc(d.name || "")}" autocomplete="off"></div>
+      <div class="fld"><span class="lb">סוג</span>${seg("dv_k", DOCK, DOCK[d.kind] ? d.kind : "other")}</div>
+      <div class="acts"><button class="btn" id="dv_save">שמירה</button><button class="btn sec" id="dv_open">${IC.install}פתיחה או הורדה</button><button class="btn quiet" id="dv_x" style="color:var(--late)">${IC.trash}מחיקה</button></div>`;
+    const kind = segVal($("#dv_k", sb), DOCK[d.kind] ? d.kind : "other");
+    let url = null;
+    docBlob(d).then(b => { url = URL.createObjectURL(b); const v = $("#dv_view", sb); if (!v) return; v.innerHTML = /^image\//.test(d.type) ? `<img src="${url}" alt="${esc(d.name || "")}">` : `<p style="margin:0">${IC.link} ${esc(d.name || "")}.pdf · ${esc(kb(d.size || 0))}</p>`; }).catch(() => { const v = $("#dv_view", sb); if (v) v.innerHTML = `<p class="hint" style="margin:0">לא הצלחתי לטעון את המסמך.</p>`; });
+    $("#dv_open", sb).onclick = () => { if (!url) return toast("רגע, עוד טוען"); const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.download = (d.name || "מסמך") + (/^image\//.test(d.type) ? ".jpg" : ".pdf"); document.body.append(a); a.click(); a.remove(); };
+    $("#dv_save", sb).onclick = () => { if (wait()) return; DB.updDoc(S.bid, d.id, { name: $("#dv_n", sb).value.trim().slice(0, 80) || d.name, kind: kind() }); closeSheet(); toast("נשמר"); };
+    $("#dv_x", sb).onclick = () => { if (wait()) return; const b = $("#dv_x", sb); if (!b.dataset.sure) { b.dataset.sure = "1"; b.innerHTML = IC.trash + "ללחוץ שוב כדי למחוק"; return; } DB.delDoc(S.bid, d.id, d.chunks || 1); closeSheet(); toast("המסמך נמחק"); };
+  });
+}

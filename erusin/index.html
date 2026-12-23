@@ -86,8 +86,8 @@ header.top .wrap{position:relative}
 .hint{font-size:13px;color:var(--mut);margin:6px 8px 0;min-height:20px}
 /* tabs */
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:var(--safe-t)}
-nav.tabs .wrap{display:flex}
-nav.tabs button{flex:1;min-height:48px;font-weight:600;font-size:15px;padding:0 2px;white-space:nowrap;color:var(--mut);border-bottom:3px solid transparent;transition:color var(--m-s) var(--m-ease)}
+nav.tabs .wrap{display:flex;overflow-x:auto;scrollbar-width:none}nav.tabs .wrap::-webkit-scrollbar{display:none}
+nav.tabs button{flex:1 0 auto;min-height:48px;font-weight:600;font-size:15px;padding:0 12px;white-space:nowrap;color:var(--mut);border-bottom:3px solid transparent;transition:color var(--m-s) var(--m-ease)}
 nav.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
 @media (max-width:370px){nav.tabs button{font-size:14px}}
 .who{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}
@@ -221,11 +221,38 @@ textarea.inp{min-height:84px;resize:vertical}
 @keyframes down{to{transform:translateY(100%)}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* stage 4: the event tab */
+.ggroup{margin-top:14px}.ggroup .list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.grow2{display:flex;align-items:center;gap:4px;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:4px 4px 4px 4px}
+.gmain{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;text-align:start;padding:8px 10px;min-height:48px;background:none;border:0;color:inherit;font:inherit}
+.gmain b{font-weight:600;overflow-wrap:anywhere}.gtags{display:flex;flex-wrap:wrap;gap:4px;width:100%;font-size:13px}
+.tag.rs-yes{background:rgba(94,122,85,.16);color:var(--ok)}.tag.rs-no{background:var(--lateT);color:var(--late)}.tag.rs-maybe{background:var(--accT)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:14px}
+.tcard{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:start;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:12px;min-height:104px;color:inherit;font:inherit}
+.tcard.over{border-color:var(--late)}.tcard.over .num{color:var(--late)}.tnames{font-size:13px;color:var(--mut);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tcard .bar2{display:block;height:6px;border-radius:99px;background:var(--soft);overflow:hidden}.tcard .bar2 i{display:block;height:100%;background:var(--acc)}.tcard.over .bar2 i{background:var(--late)}
+.seated{display:flex;flex-wrap:wrap;gap:6px}.stg{display:inline-flex;align-items:center;gap:2px;padding:2px 2px 2px 10px}.ibtn.sm{width:32px;height:32px;min-width:32px}
+.pickg{display:flex;flex-direction:column;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--sf)}
+.pg{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-bottom:1px solid var(--line)}.pg:last-child{border:0}.pg input{width:20px;height:20px;accent-color:var(--acc)}
+.tline{display:flex;flex-direction:column;margin-top:14px}
+.titem{display:grid;grid-template-columns:52px 22px minmax(0,1fr);align-items:stretch;text-align:start;background:none;border:0;color:inherit;font:inherit;min-height:52px;padding:0}
+.ttime{font-weight:600;color:var(--ink2);padding-top:10px;white-space:nowrap}
+.tdot{position:relative}.tdot::before{content:"";position:absolute;top:0;bottom:0;inset-inline-start:10px;width:2px;background:var(--soft)}
+.tdot::after{content:"";position:absolute;top:15px;inset-inline-start:5px;width:12px;height:12px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 3px var(--bg)}
+.titem:first-child .tdot::before{top:15px}.titem:last-child .tdot::before{bottom:auto;height:15px}
+.tbody{display:flex;flex-direction:column;gap:2px;padding:9px 0 10px}.tbody span{font-size:13px;color:var(--mut)}
+.drow{display:flex;align-items:center;gap:12px;text-align:start;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;min-height:56px;color:inherit;font:inherit;width:100%}
+.dic{width:36px;height:36px;border-radius:10px;background:var(--soft);display:grid;place-items:center;flex:none}.dic svg{width:20px;height:20px}
+.dbody{display:flex;flex-direction:column;gap:2px;min-width:0}.dbody b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dbody span{font-size:13px;color:var(--mut)}
+.dview{border-radius:14px;background:var(--soft);padding:12px;min-height:60px;display:grid;place-items:center}.dview img{max-width:100%;max-height:50vh;border-radius:10px}
+.list>.drow+.drow{margin-top:6px}
 </style>
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=23"></script>
+<script src="event.js?v=1"></script>
+<script src="app.js?v=24"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

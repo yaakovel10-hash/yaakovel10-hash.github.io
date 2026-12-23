@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "23";
+const VERSION = "24";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -202,6 +202,16 @@ const FBDB = {
   addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
   updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
+  guests(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/guests").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת האורחים")(e); }); },
+  addGuests(bid, list) { const ids = []; for (let k = 0; k < list.length; k += 400) { const b = this.fs.batch(); list.slice(k, k + 400).forEach(o => { const r = this.fs.collection("erusinBoards/" + bid + "/guests").doc(); ids.push(r.id); b.set(r, o); }); b.commit().catch(errAt("שמירת אורחים")); } return ids; },
+  updGuest(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/guests/" + id).update(p).catch(errAt("שמירת אורח")); },
+  updGuests(bid, rows) { for (let k = 0; k < rows.length; k += 400) { const b = this.fs.batch(); rows.slice(k, k + 400).forEach(([id, p]) => b.update(this.fs.doc("erusinBoards/" + bid + "/guests/" + id), p)); b.commit().catch(errAt("הושבה")); } return Promise.resolve(); },
+  delGuest(bid, id) { return this.fs.doc("erusinBoards/" + bid + "/guests/" + id).delete().catch(errAt("מחיקת אורח")); },
+  docs(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/docs").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת המסמכים")(e); }); },
+  async addDoc(bid, meta, parts) { const r = this.fs.collection("erusinBoards/" + bid + "/docs").doc(); for (let k = 0; k < parts.length; k++) await this.fs.doc(r.path + "/parts/" + k).set({ d: parts[k] }); await r.set(Object.assign({}, meta, { chunks: parts.length })); return r.id; },
+  async docParts(bid, id, n) { const out = []; for (let k = 0; k < n; k++) { const s = await this.fs.doc("erusinBoards/" + bid + "/docs/" + id + "/parts/" + k).get(); out.push(s.exists ? s.data().d : ""); } return out; },
+  updDoc(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/docs/" + id).update(p).catch(errAt("שמירת מסמך")); },
+  async delDoc(bid, id, n) { await this.fs.doc("erusinBoards/" + bid + "/docs/" + id).delete().catch(errAt("מחיקת מסמך")); for (let k = 0; k < n; k++) this.fs.doc("erusinBoards/" + bid + "/docs/" + id + "/parts/" + k).delete().catch(() => {}); },
   vendors(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/vendors").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת הספקים")(e); }); },
   addVendor(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/vendors").doc(); r.set(o).catch(errAt("שמירת ספק")); return r.id; },
   updVendor(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/vendors/" + id).update(p).catch(errAt("שמירת ספק")); },
@@ -231,6 +241,18 @@ const MEM = {
   addItem(bid, o) { const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
   updItem(bid, iid, p) { const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
   delItem(bid, iid) { this._i = this._i.filter(i => i.id !== iid); this._emit(); return Promise.resolve(); },
+  _g: [], _gl: [], guests(bid, cb) { this._gl.push(cb); setTimeout(() => cb(this._g.map(x => Object.assign({}, x)))); return () => {}; },
+  _ge() { this._gl.forEach(f => f(this._g.map(x => JSON.parse(JSON.stringify(x))))); },
+  addGuests(b, list) { const ids = list.map(o => { const id = rnd(8); this._g.push(Object.assign({ id }, o)); return id; }); this._ge(); return ids; },
+  updGuest(b, id, p) { Object.assign(this._g.find(x => x.id === id) || {}, JSON.parse(JSON.stringify(p))); this._ge(); return Promise.resolve(); },
+  updGuests(b, rows) { rows.forEach(([id, p]) => Object.assign(this._g.find(x => x.id === id) || {}, p)); this._ge(); return Promise.resolve(); },
+  delGuest(b, id) { this._g = this._g.filter(x => x.id !== id); this._ge(); return Promise.resolve(); },
+  _d: [], _dp: {}, _dl: [], docs(bid, cb) { this._dl.push(cb); setTimeout(() => cb(this._d.map(x => Object.assign({}, x)))); return () => {}; },
+  _de() { this._dl.forEach(f => f(this._d.map(x => Object.assign({}, x)))); },
+  addDoc(b, meta, parts) { const id = rnd(8); this._dp[id] = parts.slice(); this._d.push(Object.assign({ id }, meta, { chunks: parts.length })); this._de(); return Promise.resolve(id); },
+  docParts(b, id) { return Promise.resolve((this._dp[id] || []).slice()); },
+  updDoc(b, id, p) { Object.assign(this._d.find(x => x.id === id) || {}, p); this._de(); return Promise.resolve(); },
+  delDoc(b, id) { this._d = this._d.filter(x => x.id !== id); delete this._dp[id]; this._de(); return Promise.resolve(); },
   _v: [], _vl: [], vendors(bid, cb) { this._vl.push(cb); setTimeout(() => cb(this._v.map(x => Object.assign({}, x)))); return () => {}; },
   _ve() { this._vl.forEach(f => f(this._v.map(x => JSON.parse(JSON.stringify(x))))); },
   addVendor(b, o) { const id = rnd(8); this._v.push(Object.assign({ id }, o)); this._ve(); return id; },
@@ -318,7 +340,7 @@ function wordSort(text, ev) {
 }
 
 /* ---------- state ---------- */
-const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "people", "info"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", sort: LS.get("sort", "time") === "pri" ? "pri" : "time", unsubItems: null };
+const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "people", "info", "event"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", sort: LS.get("sort", "time") === "pri" ? "pri" : "time", unsubItems: null };
 const meInfo = () => ({ n: S.user ? S.user.name : "", p: S.user ? S.user.photo : "" });
 const isStandalone = () => DEMO || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true;
 const app = $("#app");
@@ -424,7 +446,9 @@ function startBoards() {
     S.board = b; if (S.snapBoard) { S.snapBoard = false; S.bid = null; }
     if (b._pend) { render(); return; } // wait until the server has the new list, then read its items
     if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); moveOpts(); });
-      if (S.unsubV) S.unsubV(); S.vendors = []; S.vLive = false; S.unsubV = DB.vendors(b.id, vs => { S.vendors = vs; S.vLive = true; render(); moveOpts(); }); }
+      if (S.unsubV) S.unsubV(); S.vendors = []; S.vLive = false; S.unsubV = DB.vendors(b.id, vs => { S.vendors = vs; S.vLive = true; render(); moveOpts(); });
+      if (S.unsubG) S.unsubG(); S.guests = []; S.unsubG = DB.guests(b.id, gs => { S.guests = gs; render(); });
+      if (S.unsubD) S.unsubD(); S.docs = []; S.unsubD = DB.docs(b.id, ds => { S.docs = ds; render(); }); }
     else render();
   });
 }
@@ -546,7 +570,7 @@ function shell() {
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
       <p class="hint" id="st" role="status"></p>
     </section>
-    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"], ["info", "ספקים וכסף"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
+    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"], ["info", "ספקים וכסף"], ["event", "האירוע"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
     <main class="wrap" id="view"></main>`);
   const inp = $("#inp", s); inp.value = LS.get("share", "") || LS.get("draft", ""); LS.del("share"); grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
@@ -569,7 +593,7 @@ function draw() {
   setText($("#prog"), (S.offline && S.live ? "אין חיבור לשרת, מוצג מה ששמור · " : !S.live && !DEMO ? "מתחבר... · " : "") + (W ? (dd > 0 ? `עוד ${dd} ימים לחתונה · ` : dd === 0 ? "היום החתונה · " : "") : "") + (L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"));
   const bi = $("#barI"); if (bi.style.width !== pct + "%") bi.style.width = pct + "%";
   $$("[data-ev]").forEach(b => { const on = b.dataset.ev === S.ev; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  $$("[data-v]").forEach(b => b.setAttribute("aria-selected", b.dataset.v === S.view));
+  $$("[data-v]").forEach(b => { b.setAttribute("aria-selected", b.dataset.v === S.view); if (b.dataset.v === S.view && S.tabSeen !== S.view) { S.tabSeen = S.view; try { b.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {} } });
   $("#alert").classList.toggle("hidden", !(late.length || now.length));
   setText($("#alertT"), [now.length ? `${now.length} להיום` : "", late.length ? `${late.length} באיחור` : ""].filter(Boolean).join(" · "));
   drawView(L, open, late, now);
@@ -622,6 +646,8 @@ function drawView(L, open, late, now) {
     const groups = SEC.map(([k, n]) => [k, n, L.filter(i => (SN[i.section] ? i.section : "other") === k).sort(ord)]).filter(([, , g]) => g.length);
     h = `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
       + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">המחברת נטענת...</p>`);
+  } else if (S.view === "event") {
+    h = eventHtml();
   } else if (S.view === "info") {
     h = infoHtml();
   } else {
@@ -629,7 +655,7 @@ function drawView(L, open, late, now) {
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => hasP(i, p)), "אין כלום כרגע")).join("");
   }
   if (S.view === "today") h = todayCard(open) + h;
-  if (S.view !== "info") h = `<div class="sortrow"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${S.sortOpen ? `<div class="menu" role="menu" aria-label="מיון">${[["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => `<button role="menuitemradio" aria-checked="${S.sort === k}" data-sort="${k}">${S.sort === k ? IC.check : '<span class="i"></span>'}${n}</button>`).join("")}</div>` : ""}</div>` + h;
+  if (S.view !== "info" && S.view !== "event") h = `<div class="sortrow"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${S.sortOpen ? `<div class="menu" role="menu" aria-label="מיון">${[["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => `<button role="menuitemradio" aria-checked="${S.sort === k}" data-sort="${k}">${S.sort === k ? IC.check : '<span class="i"></span>'}${n}</button>`).join("")}</div>` : ""}</div>` + h;
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
   if (S.view !== "today") S.todayList = [...late, ...now];
   if (h === S.lastH) return;
@@ -641,7 +667,10 @@ function drawView(L, open, late, now) {
 }
 // one set of handlers for the list, bound once
 function bindView(v) {
+  v.addEventListener("input", e => { if (S.view === "event" && typeof eventInput === "function") eventInput(e); });
+  v.addEventListener("change", e => { if (S.view === "event" && typeof eventChange === "function") eventChange(e); });
   v.onclick = e => {
+    if (S.view === "event" && typeof eventClick === "function" && eventClick(e)) return;
     if (e.target.closest("#pu")) return enablePush();
     if (e.target.closest("#wai")) return openWa(infoText());
     if (e.target.closest("#tl_w")) { if (!wait()) settings(true); return; }
