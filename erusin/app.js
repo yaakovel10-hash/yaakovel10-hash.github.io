@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "29";
+const VERSION = "30";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -340,7 +340,7 @@ function wordSort(text, ev) {
 }
 
 /* ---------- state ---------- */
-const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "people", "info", "event"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", sort: LS.get("sort", "time") === "pri" ? "pri" : "time", unsubItems: null };
+const S = { live: false, user: null, boards: null, bid: null, board: null, items: [], ready: false, view: ["today", "book", "info", "event"].includes(LS.get("view", "today")) ? LS.get("view", "today") : "book", ev: LS.get("ev", "all"), who: "all", range: "today", sort: LS.get("sort", "time") === "pri" ? "pri" : "time", unsubItems: null };
 const meInfo = () => ({ n: S.user ? S.user.name : "", p: S.user ? S.user.photo : "" });
 const isStandalone = () => DEMO || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true;
 const app = $("#app");
@@ -572,7 +572,7 @@ function shell() {
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
       <p class="hint" id="st" role="status"></p>
     </section>
-    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["people", "לפי אדם"], ["info", "ספקים וכסף"], ["event", "האירוע"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
+    <nav class="tabs" aria-label="תצוגות"><div class="wrap" role="tablist">${[["today", "משימות שלי"], ["book", "מחברת"], ["info", "ספקים וכסף"], ["event", "האירוע"]].map(([k, v]) => `<button role="tab" data-v="${k}">${v}</button>`).join("")}</div></nav>
     <main class="wrap" id="view"></main>`);
   const inp = $("#inp", s); inp.value = LS.get("share", "") || LS.get("draft", ""); LS.del("share"); grow(inp);
   inp.oninput = () => { grow(inp); LS.set("draft", inp.value); };
@@ -645,9 +645,12 @@ function drawView(L, open, late, now) {
   } else if (S.view === "book") {
     const byDue = (x, y) => ((x.before ?? -1e4) > (y.before ?? -1e4) ? -1 : (x.before ?? -1e4) < (y.before ?? -1e4) ? 1 : 0) || ((x.due || "9") < (y.due || "9") ? -1 : (x.due || "9") > (y.due || "9") ? 1 : 0) || ((x.at || 0) - (y.at || 0)) || (x.id < y.id ? -1 : 1);
     const ord = S.sort === "pri" ? (x, y) => (priOf(x) - priOf(y)) || byDue(x, y) : byDue;
-    const groups = SEC.map(([k, n]) => [k, n, L.filter(i => (SN[i.section] ? i.section : "other") === k).sort(ord)]).filter(([, , g]) => g.length);
-    h = `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
-      + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">המחברת נטענת...</p>`);
+    // the notebook shows everyone's tasks, or one person's: the buttons that were the "לפי אדם" tab
+    const LP = S.who === "all" ? L : L.filter(i => hasP(i, S.who));
+    const groups = SEC.map(([k, n]) => [k, n, LP.filter(i => (SN[i.section] ? i.section : "other") === k).sort(ord)]).filter(([, , g]) => g.length);
+    h = `<div class="who" role="group" aria-label="של מי">${[["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => `<button class="chip${S.who === k ? " on" : ""}" data-who="${k}" aria-pressed="${S.who === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>`
+      + `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
+      + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">${S.who !== "all" && L.length ? "אין משימות של " + esc(P[S.who]) : "המחברת נטענת..."}</p>`);
   } else if (S.view === "event") {
     h = eventHtml();
   } else if (S.view === "info") {
