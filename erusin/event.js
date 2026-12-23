@@ -199,11 +199,13 @@ function editGuest(g) {
 }
 // a list typed or pasted: a line per guest, "name, how many, phone" in any order
 function parseGuestLines(text) {
+  let grp = ""; // a line like "משפחה:" is a heading: the names under it get that group
   return text.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => {
+    const hd = l.match(/^([^\d:]{1,40}):$/); if (hd) { grp = hd[1].trim(); return null; }
     const parts = l.split(/[,\t;]+/).map(x => x.trim()).filter(Boolean); let name = [], count = 1, phone = "";
     parts.forEach(p => { const d = p.replace(/[^\d+]/g, ""); if (d.length >= 9 && /^[\d+\-\s()]+$/.test(p)) phone = p; else if (/^\d{1,2}$/.test(p)) count = +p; else name.push(p); });
-    return { name: name.join(" ").slice(0, 80) || l.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone };
-  }).filter(g => g.name);
+    return { name: name.join(" ").slice(0, 80) || l.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone, group: grp };
+  }).filter(g => g && g.name);
 }
 function sideGroupFields(sb, side0) {
   return `<div class="fld"><span class="lb">צד</span>${seg("pg_s", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, side0 || "both")}</div>
@@ -211,7 +213,7 @@ function sideGroupFields(sb, side0) {
 }
 function pasteGuests(pre, side0, srcId) {
   sheet(srcId ? "העברה לרשימת האורחים" : "הדבקת רשימה", sb => {
-    sb.innerHTML = `<div class="fld"><label for="pg_t">שורה לכל אורח. אפשר להוסיף פסיק ואחריו כמה איש וטלפון</label><textarea class="inp" id="pg_t" rows="7" placeholder="משפחת כהן, 4&#10;דני לוי, 2, 050-1234567&#10;רותי"></textarea></div>
+    sb.innerHTML = `<div class="fld"><label for="pg_t">שורה לכל אורח. אפשר להוסיף פסיק ואחריו כמה איש וטלפון. שורה שנגמרת בנקודתיים היא שם של קבוצה</label><textarea class="inp" id="pg_t" rows="7" placeholder="משפחת כהן, 4&#10;דני לוי, 2, 050-1234567&#10;רותי"></textarea></div>
       ${sideGroupFields(sb, side0)}<p class="hint num" id="pg_n" style="margin:0"></p><button class="btn wide" id="pg_save">הוספה</button>`;
     const side = segVal($("#pg_s", sb), side0 || "both");
     if (pre) $("#pg_t", sb).value = pre;
@@ -220,7 +222,7 @@ function pasteGuests(pre, side0, srcId) {
       const L = parseGuestLines($("#pg_t", sb).value); if (!L.length) return toast("הרשימה ריקה");
       if (guestsAll().length + L.length > 1500) return toast("יותר מדי שורות");
       const grp = $("#pg_g", sb).value.trim().slice(0, 40), sd = side(), at = Date.now();
-      DB.addGuests(S.bid, L.map(g => Object.assign(g, { side: sd, group: grp, rsvp: "pending", shuttle: false, food: "", table: null, note: "", at, by: S.user.uid })));
+      DB.addGuests(S.bid, L.map(g => Object.assign(g, { side: sd, group: g.group || grp, rsvp: "pending", shuttle: false, food: "", table: null, note: "", at, by: S.user.uid })));
       if (srcId) DB.updItem(S.bid, srcId, { guestsMoved: true });
       closeSheet(); toast(`נוספו ${L.length} אורחים`);
     };
