@@ -164,6 +164,10 @@ code.key{display:block;direction:ltr;text-align:left;background:var(--soft);bord
 .prow.late{border-color:var(--late)}
 .vgroup{display:grid;gap:8px;margin-bottom:12px}.vgh{font-weight:600;color:var(--ink2);margin:6px 4px 0}
 .vcard .ih{gap:10px}.vcard .ih span:first-child{flex:1;text-align:start}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.tile{display:grid;align-content:start;gap:2px;text-align:start;background:var(--sf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:12px 14px;min-height:92px;transition:transform var(--m-s) var(--m-spring)}
+.tile:active{transform:scale(.97)}.tile .tl{font-size:14px;color:var(--mut)}.tile b{font-size:28px;line-height:1.1}.tile .ts{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile.hot{border-color:var(--late)}.tile.hot b{color:var(--late)}
 .tag.ask{background:var(--accT);color:var(--acc);font-weight:600}
 .tag.ans{background:var(--soft);color:var(--ink)}
 .qbox{display:grid;gap:12px;background:var(--soft);border-radius:var(--r);padding:14px}
@@ -221,7 +225,7 @@ textarea.inp{min-height:84px;resize:vertical}
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

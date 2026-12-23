@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "22";
+const VERSION = "23";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -509,6 +509,13 @@ const tie = (a, b) => ((a.at || 0) - (b.at || 0)) || (a.id < b.id ? -1 : a.id > 
 // the order the person chose: by time (date, then urgency) or by urgency (urgent first, then date)
 const cmp = (a, b) => S.sort === "pri" ? (priOf(a) - priOf(b)) || byTime(a, b) || tie(a, b) : byTime(a, b) || (priOf(a) - priOf(b)) || tie(a, b);
 const sortI = (a, b) => (!!a.done - !!b.done) || ((a.due || "9") < (b.due || "9") ? -1 : (a.due || "9") > (b.due || "9") ? 1 : 0) || ((a.time || "99") < (b.time || "99") ? -1 : (a.time || "99") > (b.time || "99") ? 1 : 0) || ((a.at || 0) - (b.at || 0)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+// the day at a glance: days left, urgent, waiting for an answer, the next payment. Each tile leads to its place
+function todayCard(open) {
+  const me = myP(), mine = open.filter(i => hasP(i, me)), W = S.board.wedding, dd = W ? diffDays(W) : null;
+  const urg = mine.filter(i => priOf(i) === 1).length, wt = mine.filter(i => stOf(i) === "waiting").length, M = moneyStats(), np = M.upcoming[0];
+  const tile = (id, label, value, sub, hot) => `<button class="tile${hot ? " hot" : ""}" id="${id}"><span class="tl">${label}</span><b class="num">${value}</b>${sub ? `<span class="ts">${sub}</span>` : ""}</button>`;
+  return `<div class="tiles">${tile("tl_w", "לחתונה", dd == null ? "?" : dd > 0 ? dd : dd === 0 ? "היום" : "עברה", dd == null ? "קביעת תאריך" : dd > 0 ? "ימים" : "", false)}${tile("tl_u", "דחוף", urg, urg ? "לראות" : "אין", urg > 0)}${tile("tl_a", "ממתין לתשובה", wt, wt ? "לראות" : "אין", false)}${tile("tl_p", "התשלום הבא", np ? money(np.p.amount) : "-", np ? esc(np.v.name) + (np.p.due ? " · " + esc(fmtD(np.p.due)) : "") : "אין", np && np.p.due && diffDays(np.p.due) <= 3)}</div>`;
+}
 function card(i) {
   const late = !i.done && i.due && i.due < today();
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
@@ -621,6 +628,7 @@ function drawView(L, open, late, now) {
     h = `<div class="who" role="group" aria-label="של מי">${[["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => `<button class="chip${S.who === k ? " on" : ""}" data-who="${k}" aria-pressed="${S.who === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>`
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => hasP(i, p)), "אין כלום כרגע")).join("");
   }
+  if (S.view === "today") h = todayCard(open) + h;
   if (S.view !== "info") h = `<div class="sortrow"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${S.sortOpen ? `<div class="menu" role="menu" aria-label="מיון">${[["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => `<button role="menuitemradio" aria-checked="${S.sort === k}" data-sort="${k}">${S.sort === k ? IC.check : '<span class="i"></span>'}${n}</button>`).join("")}</div>` : ""}</div>` + h;
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
   if (S.view !== "today") S.todayList = [...late, ...now];
@@ -636,6 +644,10 @@ function bindView(v) {
   v.onclick = e => {
     if (e.target.closest("#pu")) return enablePush();
     if (e.target.closest("#wai")) return openWa(infoText());
+    if (e.target.closest("#tl_w")) { if (!wait()) settings(true); return; }
+    if (e.target.closest("#tl_u")) { S.sort = "pri"; LS.set("sort", "pri"); S.range = "all"; draw(); const t = $("main h2.sec"); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60 }); return; }
+    if (e.target.closest("#tl_a")) { S.range = "today"; draw(); const t = $$("main h2.sec").find(x => x.firstChild.textContent.trim() === "ממתין לתשובה"); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60 }); return; }
+    if (e.target.closest("#tl_p")) { S.view = "info"; LS.set("view", "info"); draw(); const t = $(".prow") || $(".money"); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 70 }); return; }
     if (e.target.closest("#vadd")) { if (!wait()) editVendor(null); return; }
     if (e.target.closest("#bud")) { if (!wait()) editBudget(); return; }
     const pn = e.target.closest("[data-paynow]"); if (pn) { if (wait()) return; const r = pn.closest(".prow"), v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (!v) return; const ps = paysOf(v).map(p => p.id === r.dataset.pid ? Object.assign({}, p, { paid: true, paidAt: Date.now() }) : p); DB.updVendor(S.bid, v.id, { payments: ps }); toast("סומן כשולם", "ביטול", () => DB.updVendor(S.bid, v.id, { payments: paysOf(v) })); return; }
@@ -749,10 +761,12 @@ function editItem(i, asking) {
       const n = Object.assign({}, i, pick, { title: $("#f_t", sb).value.trim() || i.title, due: $("#f_d", sb).value || null, time: $("#f_h", sb).value || null });
       const ans = {}; $$("[data-ans]", sb).forEach(x => { const t = x.value.trim(); if (t) ans[x.dataset.ans] = A.f.find(f => f[0] === x.dataset.ans)[2] === "m" ? (parseFloat(t.replace(/[^\d.]/g, "")) || t) : t; });
       const stDone = pick.st === "done", stOpen = pick.st !== "done";
+      const wasUrgent = priOf(i) === 1;
       const nowDone = stDone && !i.done ? true : A.q && !i.done && ans[A.f[0][0]] && pick.st === "todo" ? true : null;
       const reopen = i.done && stOpen && pick.st !== stOf(i);
       const ra = nowDone || (i.done && !reopen) ? null : remAtOf(Object.assign({}, n, { done: false }));
-      DB.updItem(S.bid, i.id, { ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), ...(reopen ? { done: false, doneAt: null } : {}), st: stOpen ? pick.st : (ST[i.st] ? i.st : "todo"), wait: pick.st === "waiting" ? ($("#f_wait", sb).value.trim().slice(0, 200) || null) : null, title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
+      DB.updItem(S.bid, i.id, { ans, ...(nowDone ? { done: true, doneAt: Date.now() } : {}), ...(reopen ? { done: false, doneAt: null } : {}), ...(+pick.pri === 1 && priOf(i) !== 1 && !nowDone ? { urgentTold: false, urgBy: S.user.uid } : {}), ...(pick.st === "waiting" && stOf(i) !== "waiting" ? { waitSince: Date.now() } : {}), st: stOpen ? pick.st : (ST[i.st] ? i.st : "todo"), wait: pick.st === "waiting" ? ($("#f_wait", sb).value.trim().slice(0, 200) || null) : null, title: n.title, kind: n.kind, pri: +pick.pri, people: pick.people, person: pick.people[0], event: n.event, section: $("#f_sec", sb).value, due: n.due, time: n.time, dueAuto: n.due === (i.due || null) ? !!i.dueAuto : false, remAt: ra, remSent: ra === i.remAt ? !!i.remSent : false });
+      if (+pick.pri === 1 && !wasUrgent && !nowDone) DB.updBoard(S.bid, { ping: Date.now() });
       closeSheet(); toast(nowDone ? "נשמר והמשימה בוצעה" : "נשמר");
     };
     if (asking) setTimeout(() => { const f = $("[data-ans]", sb); if (f) f.focus(); }, 320);
@@ -801,6 +815,7 @@ function editVendor(v, preset) {
       const name = $("#v_n", sb).value.trim(); if (!name) { toast("צריך שם לספק"); $("#v_n", sb).focus(); return; }
       const o = { name: name.slice(0, 120), status: st, price: toNum($("#v_p", sb).value), section: $("#v_sec", sb).value, phone: $("#v_ph", sb).value.trim().slice(0, 40), email: $("#v_em", sb).value.trim().slice(0, 120), incl: $("#v_in", sb).value.trim().slice(0, 600), note: $("#v_no", sb).value.trim().slice(0, 800), payments: readPays().map(p => ({ id: p.id, label: (p.label || "").slice(0, 60), amount: p.amount, due: p.due, paid: !!p.paid, paidAt: p.paidAt || null, told: p.told || null })) };
       let id = v.id;
+      if (isNew || st !== (v.status || "quote")) o.statusAt = Date.now();
       if (isNew) id = DB.addVendor(S.bid, Object.assign(o, { task: v.task || null, at: Date.now(), by: S.user.uid }));
       else DB.updVendor(S.bid, id, o);
       if (st === "closed" && (isNew || v.status !== "closed")) chooseVendor(Object.assign({}, v, o, { id }));
@@ -877,6 +892,7 @@ function settings(focusDate) {
       <div class="fld"><span class="lb">מי ברשימה</span>${(b.members || []).map(u => { const m = (b.memberInfo || {})[u] || {}; return `<div class="mem">${avatar(m)}<div class="grow"><b>${esc(m.n || "")}</b><br><small style="color:var(--mut)">${u === b.owner ? "יצר את הרשימה" : "הצטרפה"}${u === S.user.uid ? " · זה אני" : ""}</small></div></div>`; }).join("")}</div>
       <div class="fld"><span class="lb">התראות</span>
         <div class="row"><span class="grow">התראות לטלפון הזה</span><button class="btn sec" id="s_p" style="min-height:40px">${LS.get("push", 0) ? "פועלות · לרענן" : "הפעלה"}</button></div>
+        <div class="row"><span class="grow">התראות חכמות<br><small class="hint" style="margin:0">כשמשהו נהיה דחוף, כשמחכים לתשובה 3 ימים, כשספק לא חזר 4 ימים</small></span><button class="sw${b.smart !== false ? " on" : ""}" id="s_sm" role="switch" aria-checked="${b.smart !== false}" aria-label="התראות חכמות"></button></div>
         <div class="row"><span class="grow">סיכום בוקר לשניכם</span><button class="sw${mo.on !== false ? " on" : ""}" id="s_m" role="switch" aria-checked="${mo.on !== false}" aria-label="סיכום בוקר"></button></div>
         <div class="row"><label for="s_t" class="grow">שעת הסיכום</label><input class="inp" type="time" id="s_t" value="${esc(mo.at || "07:45")}" style="width:130px"></div></div>
       <div class="fld" id="s_id"><span class="lb">רעיונות לשיפור האפליקציה</span><p class="hint" style="margin:0">טוען...</p></div>
@@ -887,6 +903,7 @@ function settings(focusDate) {
     $("#s_w", sb).onclick = () => openWa("הכנתי לנו אפליקציה להכנות לחתונה. נכנסים מכאן, מוסיפים למסך הבית ונכנסים עם Google:\n" + joinUrl());
     $("#s_c", sb).onclick = () => { try { navigator.clipboard.writeText(joinUrl()).then(() => toast("הקישור הועתק")); } catch (_) { toast(joinUrl()); } };
     $("#s_p", sb).onclick = async () => { if (await enablePush()) $("#s_p", sb).textContent = "פועלות · לרענן"; };
+    $("#s_sm", sb).onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); e.currentTarget.setAttribute("aria-checked", on); DB.updBoard(S.bid, { smart: on }); };
     $("#s_m", sb).onclick = e => { const on = !e.currentTarget.classList.contains("on"); e.currentTarget.classList.toggle("on", on); e.currentTarget.setAttribute("aria-checked", on); DB.updBoard(S.bid, { morning: { on, at: $("#s_t", sb).value || "07:45" } }); };
     $("#s_wd", sb).onchange = e => { setWedding(e.target.value || null).then(() => toast(e.target.value ? "המועדים של המחברת עודכנו" : "תאריך החתונה נמחק")); };
     if (focusDate) setTimeout(() => { const x = $("#s_wd", sb); x.focus(); try { x.showPicker && x.showPicker(); } catch (_) {} }, 120);
