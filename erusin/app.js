@@ -779,7 +779,7 @@ function editVendor(v, preset) {
       <div class="vcontact" id="v_ct"></div>
       <div class="fld"><label for="v_in">מה כלול</label><textarea class="inp" id="v_in" rows="2" placeholder="למשל: 8 שעות, אלבום, מגנטים">${esc(v.incl || "")}</textarea></div>
       <div class="fld"><label for="v_no">הערות</label><textarea class="inp" id="v_no" rows="2" placeholder="אפשר להדביק קישור">${esc(v.note || "")}</textarea><div class="links" id="v_lk"></div></div>
-      <div class="fld"><span class="lb">מקדמה ותשלומים</span><div id="v_pays"></div><button class="btn sec wide" id="v_pa">${IC.plus}הוספת תשלום</button><p class="hint" style="margin:0">ערב לפני כל תשלום שלא סומן כשולם תגיע התראה לשניכם.</p></div>
+      <div class="fld"><span class="lb">מקדמה ותשלומים</span><div id="v_pays"></div><button class="btn sec wide" id="v_pa">${IC.plus}הוספת תשלום</button><p class="hint" style="margin:0">יום לפני כל תשלום שלא סומן כשולם, ושוב ביום עצמו, תגיע התראה לשניכם בשעת סיכום הבוקר.</p></div>
       <button class="btn wide" id="v_s">שמירה</button>
       ${isNew ? "" : `<div class="acts"><button class="btn quiet" id="v_x" style="color:var(--late)">${IC.trash}מחיקת הספק</button></div>`}`;
     let st = v.status || "quote";
@@ -799,7 +799,7 @@ function editVendor(v, preset) {
     $("#v_s", sb).onclick = () => {
       if (wait()) return;
       const name = $("#v_n", sb).value.trim(); if (!name) { toast("צריך שם לספק"); $("#v_n", sb).focus(); return; }
-      const o = { name: name.slice(0, 120), status: st, price: toNum($("#v_p", sb).value), section: $("#v_sec", sb).value, phone: $("#v_ph", sb).value.trim().slice(0, 40), email: $("#v_em", sb).value.trim().slice(0, 120), incl: $("#v_in", sb).value.trim().slice(0, 600), note: $("#v_no", sb).value.trim().slice(0, 800), payments: readPays().map(p => ({ id: p.id, label: (p.label || "").slice(0, 60), amount: p.amount, due: p.due, paid: !!p.paid, paidAt: p.paidAt || null })) };
+      const o = { name: name.slice(0, 120), status: st, price: toNum($("#v_p", sb).value), section: $("#v_sec", sb).value, phone: $("#v_ph", sb).value.trim().slice(0, 40), email: $("#v_em", sb).value.trim().slice(0, 120), incl: $("#v_in", sb).value.trim().slice(0, 600), note: $("#v_no", sb).value.trim().slice(0, 800), payments: readPays().map(p => ({ id: p.id, label: (p.label || "").slice(0, 60), amount: p.amount, due: p.due, paid: !!p.paid, paidAt: p.paidAt || null, told: p.told || null })) };
       let id = v.id;
       if (isNew) id = DB.addVendor(S.bid, Object.assign(o, { task: v.task || null, at: Date.now(), by: S.user.uid }));
       else DB.updVendor(S.bid, id, o);
