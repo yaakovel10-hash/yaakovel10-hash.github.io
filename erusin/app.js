@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "18";
+const VERSION = "19";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -185,6 +185,9 @@ const FBDB = {
   addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
   updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
+  keys(uid, bid) { return this.fs.collection("erusinKeys").where("uid", "==", uid).where("board", "==", bid).get().then(s => s.docs.map(d => Object.assign({ id: d.id }, d.data()))); },
+  addKey(h, o) { return this.fs.doc("erusinKeys/" + h).set(o); },
+  delKey(h) { return this.fs.doc("erusinKeys/" + h).delete(); },
   savePush(id, o) { return this.fs.doc("erusinPush/" + id).set(o).catch(e => { errAt("הפעלת התראות")(e); throw e; }); },
   async many(bid, rows, merge) { for (let k = 0; k < rows.length; k += 400) { const b = this.fs.batch(); rows.slice(k, k + 400).forEach(([id, o]) => b.set(this.fs.doc("erusinBoards/" + bid + "/items/" + id), o, { merge: !!merge })); await b.commit().catch(errAt("שמירת משימות המחברת")); } }
 };
@@ -203,6 +206,7 @@ const MEM = {
   addItem(bid, o) { const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
   updItem(bid, iid, p) { const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
   delItem(bid, iid) { this._i = this._i.filter(i => i.id !== iid); this._emit(); return Promise.resolve(); },
+  _k: [], keys() { return Promise.resolve(this._k.slice()); }, addKey(h, o) { this._k.push(Object.assign({ id: h }, o)); return Promise.resolve(); }, delKey(h) { this._k = this._k.filter(k => k.id !== h); return Promise.resolve(); },
   savePush() { return Promise.resolve(); },
   many(bid, rows) { rows.forEach(([id, o]) => { const x = this._i.find(i => i.id === id); if (x) Object.assign(x, o); else this._i.push(Object.assign({ id }, o)); }); this._emit(); return Promise.resolve(); }
 };
@@ -747,6 +751,7 @@ function settings(focusDate) {
         <div class="row"><span class="grow">התראות לטלפון הזה</span><button class="btn sec" id="s_p" style="min-height:40px">${LS.get("push", 0) ? "פועלות · לרענן" : "הפעלה"}</button></div>
         <div class="row"><span class="grow">סיכום בוקר לשניכם</span><button class="sw${mo.on !== false ? " on" : ""}" id="s_m" role="switch" aria-checked="${mo.on !== false}" aria-label="סיכום בוקר"></button></div>
         <div class="row"><label for="s_t" class="grow">שעת הסיכום</label><input class="inp" type="time" id="s_t" value="${esc(mo.at || "07:45")}" style="width:130px"></div></div>
+      <div class="fld" id="s_ai"><span class="lb">חיבור ל-Muse (העוזר של Meta)</span><p class="hint" style="margin:0">טוען...</p></div>
       <div class="fld"><label for="s_j">יש לך קישור הזמנה מהצד השני?</label><div class="row"><input class="inp grow" id="s_j" placeholder="מדביקים כאן את הקישור"><button class="btn sec" id="s_jg" style="min-height:48px">הצטרפות</button></div></div>
       <button class="btn quiet" id="s_o">${IC.out}יציאה מהחשבון</button>
       <p class="hint num" style="margin:0">גרסה ${VERSION}</p>`;
@@ -759,7 +764,39 @@ function settings(focusDate) {
     $("#s_t", sb).onchange = e => DB.updBoard(S.bid, { morning: { on: $("#s_m", sb).classList.contains("on"), at: e.target.value || "07:45" } });
     $("#s_jg", sb).onclick = async () => { const m = /[#&]j=([a-z0-9]{8,40})/i.exec($("#s_j", sb).value); if (!m) return toast("זה לא נראה כמו קישור הזמנה"); try { const bid = await DB.join(m[1], { uid: S.user.uid, info: meInfo() }); LS.set("bid", bid); DB.dropEmpty(bid, S.user.uid); S.bid = null; closeSheet(); toast("הצטרפת לרשימה המשותפת"); } catch (e) { toast(e.message || "ההצטרפות לא הצליחה"); } };
     $("#s_o", sb).onclick = () => { closeSheet(); DB.logout(); };
+    aiBox($("#s_ai", sb));
   });
+}
+
+/* ---------- connection to Muse (Meta's agent) or any MCP client: a key that opens this list only ---------- */
+const MCP_URL = "https://us-central1-soldier-management-76628.cloudfunctions.net/erusinMcp";
+const museMsg = () => `תוסיף לי מחבר מותאם אישית (Custom Connector) לשרת MCP של אפליקציית החתונה שלי.
+כתובת השרת: ${MCP_URL}
+סוג: MCP דרך HTTP (streamable HTTP), בקשות POST.
+אימות: מפתח API בכותרת Authorization, בצורה Bearer ואחריו המפתח. כשתבקש את המפתח, אדביק אותו בחלון המאובטח.
+אחרי החיבור תראה לי מה המשימות שלי להיום.`;
+async function aiBox(box) {
+  const fmt = t => t ? new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(t)) : "עוד לא";
+  let ks = [];
+  try { ks = await DB.keys(S.user.uid, S.bid); } catch (e) { box.innerHTML = `<span class="lb">חיבור ל-Muse</span><p class="hint" style="margin:0">לא הצלחתי לבדוק את החיבור (${esc(e.code || "")}). אם זה חוזר, צריך להריץ שוב את הסקריפט ב-Cloud Shell.</p>`; return; }
+  box.innerHTML = `<span class="lb">חיבור ל-Muse (העוזר של Meta)</span>` + (ks.length
+    ? `<p style="margin:0">מחובר. Muse יכול לקרוא, להוסיף ולסמן משימות ברשימה הזאת.</p><p class="hint num" style="margin:0">נוצר ${esc(fmt(ks[0].at))} · שימוש אחרון ${esc(fmt(ks[0].used))}</p><div class="acts"><button class="btn sec" id="ai_cp">העתקת ההודעה ל-Muse</button><button class="btn quiet" id="ai_off" style="color:var(--late)">ביטול החיבור</button></div>`
+    : `<p style="margin:0">אפשר לתת ל-Muse גישה לרשימה, כדי לבקש ממנו בצ'אט "מה יש לי היום" או "תוסיף משימה". הגישה היא לרשימה הזאת בלבד, ואפשר לבטל אותה כאן בכל רגע. Meta לא בודקת מחברים שמוסיפים בעצמם.</p><button class="btn sec" id="ai_new">יצירת מפתח חיבור</button>`);
+  const cp = (t, ok) => { try { navigator.clipboard.writeText(t).then(() => toast(ok), () => toast("ההעתקה לא הצליחה")); } catch (_) { toast("ההעתקה לא הצליחה"); } };
+  const c = $("#ai_cp", box); if (c) c.onclick = () => cp(museMsg(), "ההודעה הועתקה. מדביקים אותה בצ'אט עם Muse");
+  const off = $("#ai_off", box); if (off) off.onclick = async () => { if (wait()) return; for (const k of ks) await DB.delKey(k.id).catch(() => {}); toast("החיבור בוטל. Muse כבר לא יכול לגשת לרשימה"); aiBox(box); };
+  const nw = $("#ai_new", box); if (nw) nw.onclick = async () => {
+    if (wait()) return; nw.disabled = true;
+    const key = "wed_" + rnd(40), h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)))].map(x => x.toString(16).padStart(2, "0")).join("");
+    try { await DB.addKey(h, { board: S.bid, uid: S.user.uid, at: Date.now() }); } catch (e) { toast(`לא הצלחתי ליצור מפתח (${e.code || ""})`); nw.disabled = false; return; }
+    box.innerHTML = `<span class="lb">חיבור ל-Muse</span>
+      <ol class="aisteps"><li>מעתיקים את ההודעה ושולחים אותה ל-Muse בצ'אט.<button class="btn sec wide" id="ai_m">העתקת ההודעה ל-Muse</button></li>
+      <li>כש-Muse מבקש את המפתח, מעתיקים ומדביקים אותו בחלון שלו.<code class="key num" id="ai_k">${esc(key)}</code><button class="btn sec wide" id="ai_kc">העתקת המפתח</button></li>
+      <li>מאשרים את המחבר ב-Muse, וזהו.</li></ol>
+      <p class="hint" style="margin:0">המפתח מוצג רק עכשיו. אם הוא הולך לאיבוד, מבטלים ויוצרים חדש. לא שולחים אותו לאף אחד אחר.</p>`;
+    $("#ai_m", box).onclick = () => cp(museMsg(), "ההודעה הועתקה");
+    $("#ai_kc", box).onclick = () => cp(key, "המפתח הועתק");
+  };
 }
 
 /* ---------- push ---------- */
