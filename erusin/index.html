@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
 <title>חתונה</title>
 <meta name="theme-color" content="#F7F5F1">
 <link rel="manifest" href="manifest.json">
@@ -329,13 +329,27 @@ h2.sec{font-size:26px;font-weight:300;margin:28px 4px 12px}
 .yn div{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.yn small{color:var(--mut);font-size:15px;padding-bottom:6px}
 .seatmap{position:relative;border-radius:18px;background-image:radial-gradient(rgba(64,50,36,.16) 1px,transparent 1.2px);background-size:20px 20px;padding:8px 0;margin:-4px -4px 0}
 .seatmap svg{display:block;width:100%;height:auto}
+
+/* like an app, not a page: nothing to select or zoom by accident. Typing fields stay selectable, and so does the key to copy */
+html,body{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable],code.key{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+code.key{-webkit-user-select:all;user-select:all}
+img,svg,a,button{-webkit-user-drag:none;-webkit-touch-callout:none}
 </style>
 </head>
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
+<script>(function(){var o={passive:false,capture:true},p=function(e){e.preventDefault();};
+["gesturestart","gesturechange","gestureend"].forEach(function(t){addEventListener(t,p,o);});
+addEventListener("dblclick",p,o);
+// a long press on a photo opens no "save image" menu
+addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,code.key"))e.preventDefault();},true);
+// a browser setting that forces zoom anyway: snap back to normal size
+var vp=window.visualViewport;if(vp){var t=0;vp.addEventListener("resize",function(){if(vp.scale>1.01){clearTimeout(t);t=setTimeout(function(){var m=document.querySelector("meta[name=viewport]");if(!m)return;var c=m.content;m.content=c+",minimum-scale=1";setTimeout(function(){m.content=c;},60);},250);}});}})();</script>
 <script src="event.js?v=6"></script>
 <script src="home.js?v=2"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
