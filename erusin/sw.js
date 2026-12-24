@@ -1,6 +1,6 @@
 // חתונה: שמירת האפליקציה בטלפון כדי שתיפתח מיד, גם בלי אינטרנט. הנתונים עצמם ב-Firebase.
-const CACHE = "erusin-v42";
-const SHELL = ["./", "./index.html", "./app.js?v=40", "./event.js?v=7", "./home.js?v=7", "./manifest.json", "./icon-192.png", "./badge-96.png",
+const CACHE = "erusin-v43";
+const SHELL = ["./", "./index.html", "./app.js?v=41", "./event.js?v=7", "./home.js?v=7", "./manifest.json", "./icon-192.png", "./badge-96.png",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"];
 const CACHEABLE = ["https://www.gstatic.com/firebasejs/", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
@@ -11,8 +11,9 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url), same = url.origin === self.location.origin;
   if (same && !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
   if (!same && !CACHEABLE.some(p => req.url.startsWith(p))) return;
+  if (same && url.pathname.endsWith("/version.json")) return; // always asked from the server, never kept
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put("./index.html", c)); return r; }).catch(() => caches.match("./index.html")));
+    e.respondWith(fetch(new Request(req.url, { cache: "no-cache", credentials: "same-origin" })).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put("./index.html", c)); return r; }).catch(() => caches.match("./index.html")));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === "opaque") { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); } return r; })));

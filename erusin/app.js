@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "40";
+const VERSION = "41";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -1093,15 +1093,33 @@ async function enablePush() {
 }
 
 /* ---------- start ---------- */
+/* updates come by themselves: on every open and every return to the app, a tiny file says which version is out.
+   If it is newer, the app reloads at once, unless something is being typed or a window is open; then it waits for that to close. */
+const busy = () => !!$(".sheet") || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.value);
+async function checkVersion() {
+  if (DEMO || !navigator.onLine) return;
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return;
+    const v = String((await r.json()).v || ""); if (!v || v === VERSION) return;
+    const tried = LS.get("triedV", {}); if (tried.v === v && Date.now() - tried.at < 120000) return; // the server may still be catching up: try again in two minutes
+    if (busy()) { S.reloadLater = true; return; }
+    LS.set("triedV", { v, at: Date.now() });
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (_) {}
+    location.reload();
+  } catch (_) {}
+}
+setInterval(() => { if (S.reloadLater && !busy()) { S.reloadLater = false; checkVersion(); } }, 1500);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+addEventListener("load", () => setTimeout(checkVersion, 800));
 if ("serviceWorker" in navigator && !DEMO) {
   const hadSw = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register("sw.js").then(reg => {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
     // look for a new version each time the app comes back to the screen
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { reg.update().catch(() => {}); render(); } });
   }).catch(e => console.warn("sw", e));
   // a new version took over: open it at once (what was typed is kept as a draft)
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadSw || reloaded || $(".sheet")) return; reloaded = true; location.reload(); });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadSw || reloaded) return; if (busy()) { S.reloadLater = true; return; } reloaded = true; location.reload(); });
   navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "nav") { S.view = "book"; S.range = "today"; render(); } });
 }
 if (!isStandalone()) renderGate();
