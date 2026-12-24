@@ -337,6 +337,12 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,select,[contenteditable],code.key{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 code.key{-webkit-user-select:all;user-select:all}
 img,svg,a,button{-webkit-user-drag:none;-webkit-touch-callout:none}
+
+.phrow{display:flex;gap:8px;align-items:center}.phrow+.phrow{margin-top:6px}.phrow .inp{flex:1}.mainb{flex:none;min-height:44px}
+.tag.mainph{background:var(--accT);color:var(--ink);font-size:12px;padding:0 8px}
+.tag.av-available{background:rgba(180,143,95,.18);color:#6E5530}.tag.av-booked{background:var(--lateT);color:var(--late)}.tag.av-checking{background:#EFEBE4}
+.vdet{background:var(--sf);border-radius:18px;padding:4px 14px 12px;box-shadow:var(--sh)}.vdet summary{min-height:44px;display:flex;align-items:center;font-weight:500;cursor:pointer}.vdet .fld{margin-top:8px}
+.lkrow{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr) 40px auto;gap:6px;align-items:center;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -349,8 +355,8 @@ addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,
 // a browser setting that forces zoom anyway: snap back to normal size
 var vp=window.visualViewport;if(vp){var t=0;vp.addEventListener("resize",function(){if(vp.scale>1.01){clearTimeout(t);t=setTimeout(function(){var m=document.querySelector("meta[name=viewport]");if(!m)return;var c=m.content;m.content=c+",minimum-scale=1";setTimeout(function(){m.content=c;},60);},250);}});}})();</script>
 <script src="event.js?v=6"></script>
-<script src="home.js?v=4"></script>
-<script src="app.js?v=37"></script>
+<script src="home.js?v=5"></script>
+<script src="app.js?v=38"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

@@ -60,7 +60,7 @@ function homeHtml() {
   h += `<section class="hsec first">${head("01", "הפרופיל שלכם", "", "", "", true)}${stage("profile", `
     <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? esc(fmtLong(W)) : "עוד לא נקבע תאריך"}</small></div></div>
     <div class="fdiv"></div>
-    <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>מהמחברת בוצע</span></div></div>`)}</section>`;
+    <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>${isW() ? "מהמחברת בוצע" : "מהמשימות בוצעו"}</span></div></div>`)}</section>`;
 
   // 02 budget
   const m = moneyStats(), V = (S.vendors || []).filter(v => v.status === "closed" && num(v.price));
