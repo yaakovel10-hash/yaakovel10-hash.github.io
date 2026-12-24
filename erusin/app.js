@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "33";
+const VERSION = "34";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -561,7 +561,7 @@ let rafR = 0;
 function render() { if (rafR) return; rafR = requestAnimationFrame(() => { rafR = 0; draw(); }); }
 function shell() {
   const s = screen(`
-    <header class="top"><div class="wrap"><span></span><div class="mono" aria-label="חתונה">${esc(P.me[0] || "")}<i>&amp;</i>${esc(P.wife[0] || "")}</div><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button><p class="prog num" id="prog"></p></div></header>
+    <header class="top"><div class="wrap"><span></span><div class="mono">${esc(P.me)}<i>&amp;</i>${esc(P.wife)}</div><button class="ibtn" id="set" aria-label="הגדרות ושיתוף">${IC.gear}</button><p class="prog num" id="prog"></p></div></header>
     <div class="alert hidden" id="alert" role="status"><div class="wrap">${IC.bell}<span id="alertT"></span></div></div>
     <section class="wrap compose" id="compose">
       <div class="cbox"><textarea id="inp" rows="1" aria-label="מה צריך לזכור" placeholder="מה עלה לך בראש? כתוב הכל, אני אסדר"></textarea><button class="send" id="go" aria-label="סידור ושמירה">${IC.send}</button></div>
