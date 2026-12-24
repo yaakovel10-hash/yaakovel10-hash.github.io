@@ -82,7 +82,7 @@ header.top .wrap{display:grid;grid-template-columns:44px 1fr 44px;align-items:ce
 .hint{font-size:13px;color:var(--mut);margin:6px 8px 0;min-height:20px}
 /* bottom bar */
 nav.tabs{position:fixed;inset-inline:0;bottom:0;z-index:12;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
-nav.tabs .wrap{display:grid;grid-template-columns:repeat(5,1fr);padding:0 4px;max-width:640px}
+nav.tabs .wrap{display:grid;grid-template-columns:repeat(4,1fr);padding:0 4px;max-width:640px}
 nav.tabs button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:var(--navh);font-size:12.5px;font-weight:400;color:var(--mut);white-space:nowrap;transition:color var(--m-s) var(--m-ease)}
 nav.tabs button svg{width:24px;height:24px;stroke-width:1.5}
 nav.tabs button::before{content:"";position:absolute;top:-1px;width:30px;height:2px;border-radius:2px;background:var(--gold);transform:scaleX(0);transition:transform var(--m-m) var(--m-spring)}
@@ -349,8 +349,8 @@ addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,
 // a browser setting that forces zoom anyway: snap back to normal size
 var vp=window.visualViewport;if(vp){var t=0;vp.addEventListener("resize",function(){if(vp.scale>1.01){clearTimeout(t);t=setTimeout(function(){var m=document.querySelector("meta[name=viewport]");if(!m)return;var c=m.content;m.content=c+",minimum-scale=1";setTimeout(function(){m.content=c;},60);},250);}});}})();</script>
 <script src="event.js?v=6"></script>
-<script src="home.js?v=3"></script>
-<script src="app.js?v=36"></script>
+<script src="home.js?v=4"></script>
+<script src="app.js?v=37"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

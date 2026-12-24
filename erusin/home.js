@@ -14,7 +14,7 @@ const HIC = {
   prev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   next: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
 };
-const HTABS = [["home", "בית", "home"], ["today", "משימות", "tasks"], ["book", "מחברת", "book"], ["info", "ספקים", "money"], ["event", "האירוע", "event"]];
+const HTABS = [["home", "בית", "home"], ["book", "משימות", "tasks"], ["info", "ספקים", "money"], ["event", "האירוע", "event"]];
 const fmtLong = d => new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(d));
 
 /* ---------- photos: one per part, small enough to keep with the list ---------- */
@@ -137,7 +137,7 @@ function homeClick(e) {
   const g = hit("[data-go]"); if (g) {
     const to = g.dataset.go;
     if (to === "settings") { if (!wait()) settings(); return true; }
-    if (to === "guests" || to === "seat") { S.esub = to; S.view = "event"; } else S.view = to;
+    if (to === "guests" || to === "seat") { S.esub = to; S.view = "event"; } else if (to === "today") { S.view = "book"; S.range = "today"; } else S.view = to;
     LS.set("view", S.view); draw(); window.scrollTo(0, 0); return true;
   }
   const ph = hit("[data-ph]"); if (ph) { if (wait()) return true; S.phPlace = ph.dataset.ph; const f = $("#ph_f"); f && f.click(); return true; }

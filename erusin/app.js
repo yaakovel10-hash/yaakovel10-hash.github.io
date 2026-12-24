@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "36";
+const VERSION = "37";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -589,6 +589,7 @@ function draw() {
   setText($("#prog"), (S.offline && S.live ? "אין חיבור לשרת, מוצג מה ששמור · " : !S.live && !DEMO ? "מתחבר... · " : "") + (W ? (dd > 0 ? `עוד ${dd} ימים לחתונה · ` : dd === 0 ? "היום החתונה · " : "") : "") + (L.length ? `${done} מתוך ${L.length} בוצעו` : "כתבו למטה כל דבר שצריך לזכור"));
   const bi = $("#barI"); if (bi && bi.style.width !== pct + "%") bi.style.width = pct + "%";
   $("#compose").classList.toggle("hidden", !["home", "today", "book"].includes(S.view));
+  const tb = $('nav.tabs [data-v="book"] span'); if (tb && tb.textContent !== tasksName()) tb.textContent = tasksName();
   $$("[data-v]").forEach(b => { b.setAttribute("aria-selected", b.dataset.v === S.view); if (b.dataset.v === S.view && S.tabSeen !== S.view) { S.tabSeen = S.view; try { b.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {} } });
   $("#alert").classList.toggle("hidden", !(late.length || now.length));
   setText($("#alertT"), [now.length ? `${now.length} להיום` : "", late.length ? `${late.length} באיחור` : ""].filter(Boolean).join(" · "));
@@ -597,16 +598,24 @@ function draw() {
 const scrollY0 = () => window.scrollY || 0;
 function grow(t) { t.style.height = "auto"; t.style.height = Math.min(180, t.scrollHeight) + "px"; }
 
+function rangeR(open) {
+  const T = today(), me = myP(), mine = open.filter(i => hasP(i, me)), T1 = addDays(T, 1), T7 = addDays(T, 7);
+  return [["today", "היום", mine.filter(i => i.due && i.due <= T).length], ["tomorrow", "מחר", mine.filter(i => i.due === T1).length], ["week", "השבוע", mine.filter(i => i.due && i.due <= T7).length], ["all", "הכל", open.length]];
+}
+const rangeChips = open => `<div class="who" role="group" aria-label="מתי">${rangeR(open).map(([k, n, c]) => `<button class="chip${S.range === k ? " on" : ""}" data-range="${k}" aria-pressed="${S.range === k}">${n} <span class="num">${c}</span></button>`).join("")}</div>`;
+const tasksName = () => myP() === "wife" ? "מחברת כלה" : "משימות";
 function drawView(L, open, late, now) {
+  // one tab for tasks: "הכל" is the notebook by subjects, היום / מחר / השבוע are my tasks by date
+  const V = S.view === "book" && S.range !== "all" ? "today" : S.view;
   const v = $("#view"), T = today();
   let h = "";
-  if (S.view === "today") {
+  if (V === "today") {
     // my tasks: the one who opened the board is "אני", the one who joined is חושן
     const me = myP(), mine = open.filter(i => hasP(i, me)), W = S.board.wedding, T1 = addDays(T, 1), T7 = addDays(T, 7);
     const lateM = mine.filter(i => i.due && i.due < T), nowM = mine.filter(i => i.due === T);
-    const R = [["today", "היום", lateM.length + nowM.length], ["tomorrow", "מחר", mine.filter(i => i.due === T1).length], ["week", "השבוע", mine.filter(i => i.due && i.due <= T7).length], ["all", "הכל", mine.length]];
+    const R = rangeR(open);
     h = (!W ? `<div class="card">${IC.cal}<p>מתי החתונה? עם התאריך, כל משימה מהמחברת מקבלת את המועד שלה.</p><button class="btn" id="wd" style="min-height:40px">בחירה</button></div>` : "")
-      + `<div class="who" role="group" aria-label="מתי">${R.map(([k, n, c]) => `<button class="chip${S.range === k ? " on" : ""}" data-range="${k}" aria-pressed="${S.range === k}">${n} <span class="num">${c}</span></button>`).join("")}</div>`;
+;
     let list = [];
     if (S.range === "today") {
       list = [...lateM, ...nowM];
@@ -636,7 +645,7 @@ function drawView(L, open, late, now) {
     S.todayList = list;
     const doneToday = L.filter(i => i.done && hasP(i, me) && i.doneAt && ymd(new Date(i.doneAt)) === T);
     if (doneToday.length) h += sec("בוצעו היום", doneToday, "");
-  } else if (S.view === "book") {
+  } else if (V === "book") {
     const byDue = (x, y) => ((x.before ?? -1e4) > (y.before ?? -1e4) ? -1 : (x.before ?? -1e4) < (y.before ?? -1e4) ? 1 : 0) || ((x.due || "9") < (y.due || "9") ? -1 : (x.due || "9") > (y.due || "9") ? 1 : 0) || ((x.at || 0) - (y.at || 0)) || (x.id < y.id ? -1 : 1);
     const ord = S.sort === "pri" ? (x, y) => (priOf(x) - priOf(y)) || byDue(x, y) : byDue;
     // the notebook shows everyone's tasks, or one person's: the buttons that were the "לפי אדם" tab
@@ -654,17 +663,18 @@ function drawView(L, open, late, now) {
     h = `<div class="who" role="group" aria-label="של מי">${[["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => `<button class="chip${S.who === k ? " on" : ""}" data-who="${k}" aria-pressed="${S.who === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>`
       + (S.who === "all" ? Object.keys(P) : [S.who]).map(p => sec(P[p], L.filter(i => hasP(i, p)), "אין כלום כרגע")).join("");
   }
-  if (S.view === "today") h = todayCard(open) + h;
+  if (V === "today" && S.range === "today") h = todayCard(open) + h;
+  if (V === "today" || V === "book") h = rangeChips(open) + h;
   if (S.view === "today" || S.view === "book") {
     const menu = (open, label, items) => open ? `<div class="menu" role="menu" aria-label="${label}">${items.map(([attr, k, n, on, c]) => `<button role="menuitemradio" aria-checked="${on}" ${attr}="${k}">${on ? IC.check : '<span class="i"></span>'}${esc(n)}${c != null ? ` <span class="num mc">${c}</span>` : ""}</button>`).join("")}</div>` : "";
     const sortB = `<span class="mwrap"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${menu(S.sortOpen, "מיון", [["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => ["data-sort", k, n, S.sort === k]))}</span>`;
-    const whoB = S.view === "book" ? `<span class="mwrap"><button class="chip sortb${S.who !== "all" ? " on" : ""}" id="whob" aria-haspopup="menu" aria-expanded="${!!S.whoOpen}">${IC.users}${S.who === "all" ? "לפי אדם" : esc(P[S.who])}</button>${menu(S.whoOpen, "של מי", [["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => ["data-who", k, n, S.who === k, c]))}</span>` : "";
+    const whoB = V === "book" ? `<span class="mwrap"><button class="chip sortb${S.who !== "all" ? " on" : ""}" id="whob" aria-haspopup="menu" aria-expanded="${!!S.whoOpen}">${IC.users}${S.who === "all" ? "לפי אדם" : esc(P[S.who])}</button>${menu(S.whoOpen, "של מי", [["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => ["data-who", k, n, S.who === k, c]))}</span>` : "";
     const EVN = { all: "כל האירועים", engagement: "אירוסין", wedding: "חתונה" };
     const evB = `<span class="mwrap"><button class="chip sortb${S.ev !== "all" ? " on" : ""}" id="evb" aria-haspopup="menu" aria-expanded="${!!S.evOpen}">${IC.cal}${S.ev === "all" ? "אירוע" : EVN[S.ev]}</button>${menu(S.evOpen, "אירוע", Object.entries(EVN).map(([k, n]) => ["data-ev", k, n, S.ev === k]))}</span>`;
     h = `<div class="sortrow">${sortB}${whoB}${evB}</div>` + h;
   }
   if (!LS.get("push", 0) && !DEMO && "Notification" in window) h = `<div class="card">${IC.bell}<p>להפעיל תזכורות לטלפון? מקבלים התראה בשעה של כל משימה, וסיכום בכל בוקר.</p><button class="btn" id="pu" style="min-height:40px">הפעלה</button></div>` + h;
-  if (S.view !== "today") S.todayList = [...late, ...now];
+  if (V !== "today") S.todayList = [...late, ...now];
   if (h === S.lastH) return;
   S.lastH = h;
   const first = !S.seen; S.seen = S.seen || new Set();
@@ -692,7 +702,7 @@ function bindView(v) {
     if (e.target.closest("#resq")) { if (wait()) return; setWedding(S.board.wedding).then(() => toast("המועדים סודרו מחדש לפי הזמן שנשאר")); return; }
     const ih = e.target.closest(".ih"); if (ih) { const it = S.items.find(x => x.id === ih.dataset.id); if (it) editItem(it); return; }
     if (e.target.closest("#wd")) { if (!wait()) settings(true); return; }
-    if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], S.view === "today" ? ({ today: "מה יש לי היום:", tomorrow: "מה יש לי מחר:", week: "מה יש לי השבוע:", all: "המשימות שלי:" })[S.range] : "מה צריך לעשות היום:"));
+    if (e.target.closest("#wa")) return openWa(listText(S.todayList || [], S.view === "book" && S.range !== "all" ? ({ today: "מה יש לי היום:", tomorrow: "מה יש לי מחר:", week: "מה יש לי השבוע:", all: "המשימות שלי:" })[S.range] : "מה צריך לעשות היום:"));
     if (e.target.closest("#evb")) { S.evOpen = !S.evOpen; S.sortOpen = S.whoOpen = false; draw(); return; }
     const evm = e.target.closest("[data-ev]"); if (evm) { S.ev = evm.dataset.ev; LS.set("ev", S.ev); S.evOpen = false; draw(); const b = $("#evb"); b && b.focus(); return; }
     if (e.target.closest("#whob")) { S.whoOpen = !S.whoOpen; S.sortOpen = S.evOpen = false; draw(); if (S.whoOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
@@ -1051,7 +1061,7 @@ if ("serviceWorker" in navigator && !DEMO) {
   // a new version took over: open it at once (what was typed is kept as a draft)
   let reloaded = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadSw || reloaded || $(".sheet")) return; reloaded = true; location.reload(); });
-  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "nav") { S.view = "today"; render(); } });
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "nav") { S.view = "book"; S.range = "today"; render(); } });
 }
 if (!isStandalone()) renderGate();
 else {
