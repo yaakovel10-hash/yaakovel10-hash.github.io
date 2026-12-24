@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "41";
+const VERSION = "42";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -704,6 +704,7 @@ function bindView(v) {
     if (e.target.closest("#tl_a")) { S.range = "today"; draw(); const t = $$("main h2.sec").find(x => x.firstChild.textContent.trim() === "ממתין לתשובה"); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 60 }); return; }
     if (e.target.closest("#tl_p")) { S.view = "info"; LS.set("view", "info"); draw(); const t = $(".prow") || $(".money"); t && window.scrollTo({ top: t.getBoundingClientRect().top + scrollY - 70 }); return; }
     if (e.target.closest("#vadd")) { if (!wait()) editVendor(null); return; }
+    const cb = e.target.closest("[data-cmp]"); if (cb) { compareVendors((S.vendors || []).filter(v => (SN[v.section] ? v.section : "other") === cb.dataset.cmp), SN[cb.dataset.cmp]); return; }
     if (e.target.closest("#bud")) { if (!wait()) editBudget(); return; }
     const pn = e.target.closest("[data-paynow]"); if (pn) { if (wait()) return; const r = pn.closest(".prow"), v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (!v) return; const ps = paysOf(v).map(p => p.id === r.dataset.pid ? Object.assign({}, p, { paid: true, paidAt: Date.now() }) : p); DB.updVendor(S.bid, v.id, { payments: ps }); toast("סומן כשולם", "ביטול", () => DB.updVendor(S.bid, v.id, { payments: paysOf(v) })); return; }
     const vo = e.target.closest("[data-vopen]"); if (vo) { const r = vo.closest("[data-vid]"), v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (v) editVendor(v); return; }
@@ -768,7 +769,7 @@ function editItem(i, asking) {
   sheet(A.q ? A.role : "עריכה", sb => {
     sb.innerHTML = `
       ${A.q ? `<div class="qbox"><p class="qt">${esc(i.title)}</p>${A.f.map(field).join("")}<p class="hint" style="margin:0">כשממלאים "${esc(A.f[0][1])}" המשימה מסומנת כבוצעה, והפרטים נשמרים בלשונית "פרטים".</p></div>` : ""}
-      ${C ? `<div class="cmp"><div class="cmph"><b>טבלת השוואה</b><span class="num" id="o_n"></span></div><div id="opts"></div><button class="btn sec wide" id="o_add">${IC.plus}הוספת ספק</button><p class="hint" style="margin:0">כל ספק נשמר גם בלשונית "ספקים וכסף", עם התשלומים שלו.${C.close ? ` "בחרנו בזה" גם ממלא את המשימה של הסגירה.` : ""}</p></div>` : ""}
+      ${C ? `<div class="cmp"><div class="cmph"><b>טבלת השוואה</b><span class="num" id="o_n"></span><button class="chip cmpb" id="o_cmp">השוואה זה מול זה</button></div><div id="opts"></div><button class="btn sec wide" id="o_add">${IC.plus}הוספת ספק</button><p class="hint" style="margin:0">כל ספק נשמר גם בלשונית "ספקים וכסף", עם התשלומים שלו.${C.close ? ` "בחרנו בזה" גם ממלא את המשימה של הסגירה.` : ""}</p></div>` : ""}
       <div class="fld"><label for="f_t">מה צריך</label><textarea class="inp" id="f_t" rows="2">${esc(i.title)}</textarea></div>
       <div class="fld"><span class="lb">סטטוס</span><div class="seg" data-f="st">${[...Object.entries(ST), ["done", "בוצע"]].map(([k, v]) => `<button class="chip${stOf(i) === k ? " on" : ""}" data-k="${k}" aria-pressed="${stOf(i) === k}">${v}</button>`).join("")}</div>
         <input class="inp${stOf(i) === "waiting" ? "" : " hidden"}" id="f_wait" value="${esc(i.wait || "")}" placeholder="ממה מחכים? למשל: הצעת מחיר מאביתר" aria-label="ממה מחכים" autocomplete="off"></div>
@@ -804,6 +805,7 @@ function editItem(i, asking) {
     };
     if (C) {
       drawOpts();
+      $("#o_cmp", sb).onclick = () => compareVendors(vendorsFor(i), i.title);
       $("#o_add", sb).onclick = () => { if (!wait()) editVendor(null, { section: SN[i.section] ? i.section : "other", task: i.id }); };
       $("#opts", sb).addEventListener("click", e => {
         const r = e.target.closest(".vrow"); if (!r) return; const v = (S.vendors || []).find(x => x.id === r.dataset.vid); if (!v) return;
@@ -925,7 +927,7 @@ function infoHtml() {
   if (M.upcoming.length) h += `<h2 class="sec">תשלומים קרובים <small class="num">${M.upcoming.length}</small></h2><div class="list">${M.upcoming.slice(0, 8).map(({ v, p }) => `<div class="prow${p.due && p.due < T ? " late" : ""}" data-vid="${esc(v.id)}" data-pid="${esc(p.id)}"><button class="ck" data-paynow aria-label="סמן כשולם: ${esc(v.name)}"><span></span></button><button class="pmain" data-vopen><b class="num">${money(p.amount)}</b><span>${esc(v.name)}${p.label ? " · " + esc(p.label) : ""}</span></button><span class="tag num${p.due && p.due < T ? " late" : ""}">${p.due ? esc(fmtD(p.due)) : "בלי תאריך"}</span></div>`).join("")}</div>`;
   const V = S.vendors || [], bySec = SEC.map(([k, n]) => [k, n, V.filter(v => (SN[v.section] ? v.section : "other") === k)]).filter(([, , g]) => g.length);
   h += `<h2 class="sec">ספקים <small class="num">${V.length}</small></h2>`;
-  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh">${esc(n)}</div>${g.sort((x, y) => (x.status === "closed" ? 0 : x.status === "dropped" ? 2 : 1) - (y.status === "closed" ? 0 : y.status === "dropped" ? 2 : 1) || (num(x.price) ?? 1e12) - (num(y.price) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
+  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh vghc"><span>${esc(n)}</span>${g.filter(v => v.status !== "dropped").length > 1 ? `<button class="chip cmpb" data-cmp="${k}">${IC.sort}השוואה זה מול זה</button>` : ""}</div>${g.sort((x, y) => (x.status === "closed" ? 0 : x.status === "dropped" ? 2 : 1) - (y.status === "closed" ? 0 : y.status === "dropped" ? 2 : 1) || (num(x.price) ?? 1e12) - (num(y.price) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
       return `<div class="icard vcard${v.status === "dropped" ? " drop" : ""}" data-vid="${esc(v.id)}"><button class="ih" data-vopen><span>${esc(v.name || "בלי שם")}</span><span class="tag vs-${esc(v.status || "quote")}">${esc(VS[v.status] || VS.quote)}</span></button>
         ${num(v.price) != null ? `<div class="irow"><span class="il">מחיר</span><b class="num">${money(finalPrice(v))}${num(v.distFee) ? ` <small class="il">כולל ${money(v.distFee)} מרחק</small>` : ""}${typeof v.vat === "boolean" ? ` <small class="il">${v.vat ? "כולל מע\"מ" : "לפני מע\"מ"}</small>` : ""}${ps.length ? ` <small class="il">· שולם ${money(pd)}</small>` : ""}</b></div>` : ""}
         ${v.avail && v.avail !== "unknown" ? `<div class="irow"><span class="il">בתאריך</span><b><span class="tag av-${esc(v.avail)}">${esc(AV[v.avail])}</span>${v.availNote ? " " + esc(v.availNote) : ""}</b></div>` : ""}
