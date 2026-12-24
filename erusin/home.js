@@ -46,8 +46,8 @@ function stage(place, card) {
   return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
     : `${RINGS("ph-art")}<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען..." : "הוספת תמונה"}</button>`}</div><div class="float">${card}</div></div>`;
 }
-const head = (n, title, sub, go, goTo) => `<div class="hh"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span><p>${esc(sub)}</p></div>
-  <button class="hgo" data-go="${goTo}">${esc(go)}${HIC.arrow}</button>`;
+const head = (n, title, sub, go, goTo, small) => `<div class="hh${small ? " sm" : ""}"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span>${sub ? `<p>${esc(sub)}</p>` : ""}</div>
+  ${go ? `<button class="hgo" data-go="${goTo}">${esc(go)}${HIC.arrow}</button>` : ""}`;
 
 function homeHtml() {
   const B = S.board, W = B.wedding, L = S.items.filter(okEv), done = L.filter(i => i.done).length, pct = L.length ? Math.round(done / L.length * 100) : 0;
@@ -57,7 +57,7 @@ function homeHtml() {
   // 01 profile
   const av = photoUrl(photoOf("profile"));
   const ring = `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--soft)" stroke-width="3"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct / 100 * 150.8).toFixed(1)} 151" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="var(--ink2)" font-family="Heebo">${pct}%</text></svg>`;
-  h += `<section class="hsec">${head("01", "הפרופיל שלכם", "השמות, התאריך והספירה לאחור.", "לעריכה", "settings")}${stage("profile", `
+  h += `<section class="hsec first">${head("01", "הפרופיל שלכם", "", "", "", true)}${stage("profile", `
     <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? esc(fmtLong(W)) : "עוד לא נקבע תאריך"}</small></div></div>
     <div class="fdiv"></div>
     <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>מהמחברת בוצע</span></div></div>`)}</section>`;
