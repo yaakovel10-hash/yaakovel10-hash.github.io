@@ -22,9 +22,10 @@ const photoOf = place => (S.docs || []).filter(d => d.kind === "photo" && d.plac
 function photoUrl(d) {
   S.purl = S.purl || {};
   if (!d) return null;
-  if (S.purl[d.id]) return S.purl[d.id] === "…" ? null : S.purl[d.id];
+  if (S.purl[d.id]) return S.purl[d.id] === "…" || S.purl[d.id] === "x" ? null : S.purl[d.id];
   S.purl[d.id] = "…";
-  docBlob(d).then(b => { S.purl[d.id] = URL.createObjectURL(b); if (S.view === "home") draw(); }).catch(() => { delete S.purl[d.id]; });
+  docBlob(d).then(b => { if (!b.size) throw new Error("empty"); S.purl[d.id] = URL.createObjectURL(b); if (S.view === "home") draw(); })
+    .catch(e => { console.warn("photo", e); S.purl[d.id] = "x"; if (S.view === "home") draw(); });
   return null;
 }
 async function uploadPhoto(file, place) {
@@ -44,7 +45,7 @@ async function uploadPhoto(file, place) {
 function stage(place, card) {
   const d = photoOf(place), u = photoUrl(d);
   return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
-    : `${RINGS("ph-art")}<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען..." : "הוספת תמונה"}</button>`}</div><div class="float">${card}</div></div>`;
+    : `${RINGS("ph-art")}${d && (S.purl || {})[d.id] === "x" ? `<button class="ph-add" data-phr="${esc(d.id)}">${HIC.cam}התמונה לא נטענה. לנסות שוב</button>` : `<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען את התמונה..." : "הוספת תמונה"}</button>`}`}</div><div class="float">${card}</div></div>`;
 }
 const head = (n, title, sub, go, goTo, small) => `<div class="hh${small ? " sm" : ""}"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span>${sub ? `<p>${esc(sub)}</p>` : ""}</div>
   ${go ? `<button class="hgo" data-go="${goTo}">${esc(go)}${HIC.arrow}</button>` : ""}`;
@@ -140,6 +141,7 @@ function homeClick(e) {
     if (to === "guests" || to === "seat") { S.esub = to; S.view = "event"; } else if (to === "today") { S.view = "book"; S.range = "today"; } else S.view = to;
     LS.set("view", S.view); draw(); window.scrollTo(0, 0); return true;
   }
+  const pr = hit("[data-phr]"); if (pr) { delete S.purl[pr.dataset.phr]; draw(); return true; }
   const ph = hit("[data-ph]"); if (ph) { if (wait()) return true; S.phPlace = ph.dataset.ph; const f = $("#ph_f"); f && f.click(); return true; }
   const cm = hit("[data-cm]"); if (cm) { S.calM = (S.calM || 0) + Number(cm.dataset.cm); draw(); return true; }
   return false;
