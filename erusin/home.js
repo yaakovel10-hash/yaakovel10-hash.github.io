@@ -43,7 +43,7 @@ async function uploadPhoto(file, place) {
 /* ---------- the home screen ---------- */
 function stage(place, card) {
   const d = photoOf(place), u = photoUrl(d);
-  return `<div class="stage"><div class="photo">${u ? `<img src="${u}" alt=""><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
+  return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
     : `${RINGS("ph-art")}<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען..." : "הוספת תמונה"}</button>`}</div><div class="float">${card}</div></div>`;
 }
 const head = (n, title, sub, go, goTo) => `<div class="hh"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span><p>${esc(sub)}</p></div>

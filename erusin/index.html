@@ -295,7 +295,7 @@ h2.sec{font-size:26px;font-weight:300;margin:28px 4px 12px}
 .hgo svg{width:18px;height:18px}
 .stage{position:relative;margin-top:16px;padding-bottom:4px}
 .photo{position:relative;height:250px;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#EFE8DC,#E2D6C2);display:flex;flex-direction:column;align-items:center;padding-top:22px;gap:8px}
-.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 40%;display:block}.photo.has{height:300px}
 .photo .ph-add{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.85);color:var(--ink);font-size:14px}
 .photo .ph-edit{position:absolute;top:10px;inset-inline-start:10px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.85);display:grid;place-items:center;color:var(--ink)}
 .photo .ph-art{width:96px;height:70px;opacity:.8;flex:none}
@@ -334,8 +334,8 @@ h2.sec{font-size:26px;font-weight:300;margin:28px 4px 12px}
 <body>
 <div id="app"><div class="scr"><div class="gate"><svg class="rings" viewBox="0 0 150 110" aria-hidden="true"><circle cx="58" cy="66" r="34" fill="none" stroke="#6E5A4A" stroke-width="9"/><circle cx="94" cy="66" r="34" fill="none" stroke="#F6F2E9" stroke-width="9"/><path d="M88 14l9 11-9 11-9-11z" fill="#fff"/></svg><h1>חתונה</h1><p>מתחבר...</p></div></div></div>
 <script src="event.js?v=6"></script>
-<script src="home.js?v=1"></script>
-<script src="app.js?v=32"></script>
+<script src="home.js?v=2"></script>
+<script src="app.js?v=33"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
