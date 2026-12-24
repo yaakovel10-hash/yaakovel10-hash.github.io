@@ -344,10 +344,10 @@ function editDay(x) {
 
 /* ---------- documents: kept in the database itself, an image made smaller, a PDF split into parts ---------- */
 const PART = 900000;
-function shrinkImage(file) {
+function shrinkImage(file, max = 1600, q = 0.75) {
   return new Promise((ok, no) => {
     const img = new Image(), u = URL.createObjectURL(file);
-    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", 0.75)); };
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", q)); };
     img.onerror = () => { URL.revokeObjectURL(u); no(new Error("img")); }; img.src = u;
   });
 }

@@ -19,23 +19,41 @@ const fmtLong = d => new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "
 
 /* ---------- photos: one per part, small enough to keep with the list ---------- */
 const photoOf = place => (S.docs || []).filter(d => d.kind === "photo" && d.place === place).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+// a photo shows at once: from memory, then from the phone's own photo store, and only the first time from the shared list.
+// Until the full photo is ready, a tiny blurred copy that came with the list stands in for it.
+const PCACHE = "photos-erusin";
 function photoUrl(d) {
   S.purl = S.purl || {};
   if (!d) return null;
-  if (S.purl[d.id]) return S.purl[d.id] === "…" || S.purl[d.id] === "x" ? null : S.purl[d.id];
-  S.purl[d.id] = "…";
-  docBlob(d).then(b => { if (!b.size) throw new Error("empty"); S.purl[d.id] = URL.createObjectURL(b); if (S.view === "home") draw(); })
-    .catch(e => { console.warn("photo", e); S.purl[d.id] = "x"; if (S.view === "home") draw(); });
+  const u = S.purl[d.id];
+  if (u && u !== "…" && u !== "x") return u;
+  if (!u) {
+    S.purl[d.id] = "…";
+    const key = new Request(location.origin + "/__photo/" + d.id);
+    const done = b => { if (!b || !b.size) throw new Error("empty"); S.purl[d.id] = URL.createObjectURL(b); if (S.view === "home") draw(); };
+    (async () => {
+      let hit = null; try { const c = await caches.open(PCACHE); const r = await c.match(key); if (r) hit = await r.blob(); } catch (_) {}
+      if (hit && hit.size) return done(hit);
+      const b = await docBlob(d); done(b);
+      try { const c = await caches.open(PCACHE); await c.put(key, new Response(b, { headers: { "Content-Type": "image/jpeg" } })); } catch (_) {}
+    })().catch(e => { console.warn("photo", e); S.purl[d.id] = "x"; if (S.view === "home") draw(); });
+  }
   return null;
 }
+const photoSrc = d => photoUrl(d) || (d && d.thumb) || null;
+// start every photo as soon as the list arrives, not when its part of the screen is drawn
+function warmPhotos() { (S.docs || []).filter(d => d.kind === "photo").forEach(d => photoUrl(d)); }
 async function uploadPhoto(file, place) {
   if (!/^image\//.test(file.type)) return toast("אפשר להעלות רק תמונה");
   toast("מעלה את התמונה...");
   try {
-    const data = await shrinkImage(file), b64 = data.slice(data.indexOf(",") + 1), parts = [];
+    const data = await shrinkImage(file, 1400, 0.72), thumb = await shrinkImage(file, 32, 0.5), b64 = data.slice(data.indexOf(",") + 1), parts = [];
     for (let k = 0; k < b64.length; k += PART) parts.push(b64.slice(k, k + PART));
     const old = (S.docs || []).filter(d => d.kind === "photo" && d.place === place);
-    await DB.addDoc(S.bid, { kind: "photo", place, name: "תמונה", type: "image/jpeg", size: Math.round(b64.length * 0.75), at: Date.now(), by: S.user.uid }, parts);
+    const blob = await (await fetch(data)).blob();
+    const id = await DB.addDoc(S.bid, { kind: "photo", place, thumb, name: "תמונה", type: "image/jpeg", size: Math.round(b64.length * 0.75), at: Date.now(), by: S.user.uid }, parts);
+    S.purl = S.purl || {}; S.purl[id] = URL.createObjectURL(blob);
+    try { const c = await caches.open(PCACHE); await c.put(new Request(location.origin + "/__photo/" + id), new Response(blob, { headers: { "Content-Type": "image/jpeg" } })); } catch (_) {}
     old.forEach(d => DB.delDoc(S.bid, d.id, d.chunks || 1));
     toast("התמונה נשמרה");
   } catch (e) { console.warn(e); toast("העלאת התמונה לא הצליחה. נסו שוב"); }
@@ -43,8 +61,8 @@ async function uploadPhoto(file, place) {
 
 /* ---------- the home screen ---------- */
 function stage(place, card) {
-  const d = photoOf(place), u = photoUrl(d);
-  return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
+  const d = photoOf(place), full = photoUrl(d), u = full || (d && d.thumb);
+  return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""${full ? "" : ' class="blur"'}><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
     : `${RINGS("ph-art")}${d && (S.purl || {})[d.id] === "x" ? `<button class="ph-add" data-phr="${esc(d.id)}">${HIC.cam}התמונה לא נטענה. לנסות שוב</button>` : `<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען את התמונה..." : "הוספת תמונה"}</button>`}`}</div><div class="float">${card}</div></div>`;
 }
 const head = (n, title, sub, go, goTo, small) => `<div class="hh${small ? " sm" : ""}"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span>${sub ? `<p>${esc(sub)}</p>` : ""}</div>
@@ -56,7 +74,7 @@ function homeHtml() {
   let h = `<input type="file" id="ph_f" accept="image/*" class="hidden">`;
 
   // 01 profile
-  const av = photoUrl(photoOf("profile"));
+  const av = photoSrc(photoOf("profile"));
   const ring = `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--soft)" stroke-width="3"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct / 100 * 150.8).toFixed(1)} 151" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="var(--ink2)" font-family="Heebo">${pct}%</text></svg>`;
   h += `<section class="hsec first">${head("01", "הפרופיל שלכם", "", "", "", true)}${stage("profile", `
     <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? esc(fmtLong(W)) : "עוד לא נקבע תאריך"}</small></div></div>

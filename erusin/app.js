@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "39";
+const VERSION = "40";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -213,7 +213,10 @@ const FBDB = {
   delGuest(bid, id) { return this.fs.doc("erusinBoards/" + bid + "/guests/" + id).delete().catch(errAt("מחיקת אורח")); },
   docs(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/docs").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת המסמכים")(e); }); },
   async addDoc(bid, meta, parts) { const r = this.fs.collection("erusinBoards/" + bid + "/docs").doc(); for (let k = 0; k < parts.length; k++) await this.fs.doc(r.path + "/parts/" + k).set({ d: parts[k] }); await r.set(Object.assign({}, meta, { chunks: parts.length })); return r.id; },
-  async docParts(bid, id, n) { const out = []; for (let k = 0; k < n; k++) { const s = await this.fs.doc("erusinBoards/" + bid + "/docs/" + id + "/parts/" + k).get(); out.push(s.exists ? s.data().d : ""); } return out; },
+  async docParts(bid, id, n) {
+    const one = async k => { const ref = this.fs.doc("erusinBoards/" + bid + "/docs/" + id + "/parts/" + k); let s = await ref.get({ source: "cache" }).catch(() => null); if (!s || !s.exists) s = await ref.get(); return s.exists ? s.data().d : ""; };
+    return Promise.all(Array.from({ length: n }, (_, k) => one(k)));
+  },
   updDoc(bid, id, p) { return this.fs.doc("erusinBoards/" + bid + "/docs/" + id).update(p).catch(errAt("שמירת מסמך")); },
   async delDoc(bid, id, n) { await this.fs.doc("erusinBoards/" + bid + "/docs/" + id).delete().catch(errAt("מחיקת מסמך")); for (let k = 0; k < n; k++) this.fs.doc("erusinBoards/" + bid + "/docs/" + id + "/parts/" + k).delete().catch(() => {}); },
   vendors(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/vendors").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת הספקים")(e); }); },
@@ -454,7 +457,7 @@ function startBoards() {
         if (LS.get("muse", 0) && !S.museOpen && (b.members || []).length > 1) { S.museOpen = true; LS.del("muse"); setTimeout(museQuick, 500); } });
       if (S.unsubV) S.unsubV(); S.vendors = []; S.vLive = false; S.unsubV = DB.vendors(b.id, vs => { S.vendors = vs; S.vLive = true; render(); moveOpts(); });
       if (S.unsubG) S.unsubG(); S.guests = []; S.unsubG = DB.guests(b.id, gs => { S.guests = gs; render(); });
-      if (S.unsubD) S.unsubD(); S.docs = []; S.unsubD = DB.docs(b.id, ds => { S.docs = ds; render(); }); }
+      if (S.unsubD) S.unsubD(); S.docs = []; S.unsubD = DB.docs(b.id, ds => { S.docs = ds; if (typeof warmPhotos === "function") warmPhotos(); render(); }); }
     else render();
   });
 }
