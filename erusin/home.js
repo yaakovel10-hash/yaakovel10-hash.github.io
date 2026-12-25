@@ -98,15 +98,22 @@ function homeHtml() {
   // 03 calendar
   h += `<section class="hsec">${head("03", "יומן", "כל המשימות והתאריכים, במקום אחד.", "למשימות שלי", "today")}${stage("cal", calCard(L))}</section>`;
 
-  // 04 guests
+  // 04 the wedding day, one for each of us
+  const hk = S.homeFor || (isW() ? "wife" : "me"), DD = dayFor(hk), tl = x => `<div class="hday"><span class="num">${esc(x.time || "")}</span><span class="hdot${forOf(x) !== "both" ? " d-" + forOf(x) : ""}" aria-hidden="true"></span><span>${esc(x.what || "")}</span></div>`;
+  h += `<section class="hsec">${head("04", "יום החתונה", "הלו\"ז של כל אחד מכם, מהבוקר ועד החופה.", "ללו\"ז המלא", "day")}${stage("day", `
+    <div class="seg hseg" role="group" aria-label="של מי">${[["me", P.me], ["wife", P.wife]].map(([key, n]) => `<button class="chip${hk === key ? " on" : ""}" data-hdf="${key}" aria-pressed="${hk === key}">היום של ${esc(n)}</button>`).join("")}</div>
+    <div class="fdiv" style="margin-top:12px"></div>
+    ${DD.length ? `<div class="hdays">${DD.slice(0, 10).map(tl).join("")}</div>${DD.length > 10 ? `<div class="blabel" style="margin-top:8px">ועוד ${DD.length - 10} שלבים</div>` : ""}` : `<div class="blabel">עוד אין לו"ז ליום החתונה. ב"ללו"ז המלא" אפשר להתחיל מלו"ז לדוגמה עם היום של כל אחד.</div>`}`)}</section>`;
+
+  // 05 guests
   const st = guestStats();
-  h += `<section class="hsec">${head("04", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
+  h += `<section class="hsec">${head("05", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
     <div class="yn"><div><small>כן</small><span class="big num">${st.yes}</span></div><span class="sep"></span><div><small>לא</small><span class="big num">${st.no}</span></div></div>
     <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>`
     : `<div class="big" style="font-size:30px">עוד אין מוזמנים</div><div class="fdiv"></div><div class="blabel">מוסיפים מהטלפון או מדביקים רשימה, ואישורי ההגעה נספרים כאן.</div>`)}</section>`;
 
-  // 05 seating
-  h += `<section class="hsec">${head("05", "סידור שולחנות", "מי יושב ליד מי.", "להושבה", "seat")}${stage("seat", seatCard())}</section>`;
+  // 06 seating
+  h += `<section class="hsec">${head("06", "סידור שולחנות", "מי יושב ליד מי.", "להושבה", "seat")}${stage("seat", seatCard())}</section>`;
   return h;
 }
 
@@ -156,11 +163,12 @@ function homeClick(e) {
   const g = hit("[data-go]"); if (g) {
     const to = g.dataset.go;
     if (to === "settings") { if (!wait()) settings(); return true; }
-    if (to === "guests" || to === "seat") { S.esub = to; S.view = "event"; } else if (to === "today") { S.view = "book"; S.range = "today"; } else S.view = to;
+    if (to === "guests" || to === "seat" || to === "day") { S.esub = to; S.view = "event"; if (to === "day") S.dayFor = S.homeFor || (isW() ? "wife" : "me"); } else if (to === "today") { S.view = "book"; S.range = "today"; } else S.view = to;
     LS.set("view", S.view); draw(); window.scrollTo(0, 0); return true;
   }
   const pr = hit("[data-phr]"); if (pr) { delete S.purl[pr.dataset.phr]; draw(); return true; }
   const ph = hit("[data-ph]"); if (ph) { if (wait()) return true; S.phPlace = ph.dataset.ph; const f = $("#ph_f"); f && f.click(); return true; }
+  const hd = hit("[data-hdf]"); if (hd) { S.homeFor = hd.dataset.hdf; draw(); return true; }
   const cm = hit("[data-cm]"); if (cm) { S.calM = (S.calM || 0) + Number(cm.dataset.cm); draw(); return true; }
   return false;
 }

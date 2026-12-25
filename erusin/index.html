@@ -363,6 +363,16 @@ img,svg,a,button{-webkit-user-drag:none;-webkit-touch-callout:none}
 .cph{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.cph small{display:inline!important;margin:0!important}
 .clink{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin-inline-end:8px;color:var(--ink)}.clink svg{width:14px;height:14px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+.hseg{display:flex;gap:8px}.hseg .chip{flex:1;justify-content:center}
+.hdays{display:flex;flex-direction:column}
+.hday{display:grid;grid-template-columns:48px 18px minmax(0,1fr);align-items:start;min-height:34px;font-weight:300;font-size:16px;position:relative}
+.hday .num{color:var(--gold);font-weight:400;padding-top:1px}
+.hdot{position:relative;align-self:stretch}.hdot::before{content:"";position:absolute;top:0;bottom:0;inset-inline-start:8px;width:1.5px;background:var(--soft)}
+.hdot::after{content:"";position:absolute;top:8px;inset-inline-start:4px;width:9px;height:9px;border-radius:50%;background:var(--stone)}
+.hday:first-child .hdot::before{top:9px}.hday:last-child .hdot::before{bottom:auto;height:9px}
+.hdot.d-me::after,.tdot.d-me::after{background:var(--gold)}.hdot.d-wife::after,.tdot.d-wife::after{background:var(--sand)}
+.tag.for-me{background:rgba(180,143,95,.16);color:#6E5530}.tag.for-wife{background:#EFE7DA;color:#7A6A55}
 </style>
 </head>
 <body>
@@ -374,10 +384,10 @@ addEventListener("dblclick",p,o);
 addEventListener("contextmenu",function(e){if(!e.target.closest("input,textarea,code.key"))e.preventDefault();},true);
 // a browser setting that forces zoom anyway: snap back to normal size
 var vp=window.visualViewport;if(vp){var t=0;vp.addEventListener("resize",function(){if(vp.scale>1.01){clearTimeout(t);t=setTimeout(function(){var m=document.querySelector("meta[name=viewport]");if(!m)return;var c=m.content;m.content=c+",minimum-scale=1";setTimeout(function(){m.content=c;},60);},250);}});}})();</script>
-<script src="event.js?v=7"></script>
-<script src="home.js?v=7"></script>
+<script src="event.js?v=8"></script>
+<script src="home.js?v=8"></script>
 <script src="compare.js?v=2"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>

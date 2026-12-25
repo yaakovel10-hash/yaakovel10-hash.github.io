@@ -10,6 +10,11 @@ const sideName = k => k === "me" ? "צד " + P.me : k === "wife" ? "צד " + P.w
 const gN = g => Math.max(1, Math.min(50, Math.round(num(g.count) || 1)));
 const guestsAll = () => S.guests || [];
 const tablesAll = () => (Array.isArray(S.board && S.board.tables) ? S.board.tables : []).filter(t => t && t.id);
+// every step of the wedding day belongs to the groom, the bride, or both; each of them sees his own day with the shared parts
+const FOR = () => ({ me: P.me, wife: P.wife, both: "שניהם" });
+const forOf = x => x && (x.for === "me" || x.for === "wife") ? x.for : "both";
+const dayFor = k => dayAll().filter(x => k === "all" || forOf(x) === k || forOf(x) === "both");
+const forTag = x => forOf(x) === "both" ? "" : `<span class="tag for-${forOf(x)}">${esc(FOR()[forOf(x)])}</span>`;
 const dayAll = () => (Array.isArray(S.board && S.board.day) ? S.board.day : []).filter(x => x && x.id).sort((a, b) => (a.time || "99") < (b.time || "99") ? -1 : 1);
 const groupsAll = () => [...new Set(guestsAll().map(g => (g.group || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "he"));
 const seatedLoad = id => guestsAll().filter(g => g.table === id && g.rsvp !== "no").reduce((s, g) => s + gN(g), 0);
@@ -139,16 +144,18 @@ function seatHtml() {
 }
 
 function dayHtml() {
-  const D = dayAll(), tok = S.board.dayTok;
-  let h = D.length ? `<div class="tline">${D.map(x => `<button class="titem" data-did="${esc(x.id)}"><span class="ttime num">${esc(x.time || "")}</span><span class="tdot" aria-hidden="true"></span><span class="tbody"><b>${esc(x.what || "")}</b>${x.place ? `<span>${esc(x.place)}</span>` : ""}${x.who ? `<span>${esc(x.who)}${x.phone ? " · " + esc(x.phone) : ""}</span>` : ""}</span></button>`).join("")}</div>`
-    : `<p class="empty" style="margin-top:14px">עוד אין לו"ז. אפשר להתחיל מלו"ז לדוגמה ולשנות, או להוסיף שלב אחר שלב.</p>`;
-  h += `<div class="acts" style="margin-top:12px"><button class="btn" id="d_add">${IC.plus}שלב</button>${D.length ? "" : `<button class="btn sec" id="d_tpl">לו"ז לדוגמה</button>`}${D.length ? `<button class="btn sec" id="d_wa">${IC.chat}שליחה בוואטסאפ</button>` : ""}</div>`;
+  const all = dayAll(), tok = S.board.dayTok, k = S.dayFor || "all", D = dayFor(k);
+  const chips = all.length ? `<div class="who" role="group" aria-label="של מי" style="margin-top:12px">${[["all", "כל היום"], ["me", "של " + P.me], ["wife", "של " + P.wife]].map(([key, n]) => `<button class="chip${k === key ? " on" : ""}" data-dfor="${key}" aria-pressed="${k === key}">${esc(n)} <span class="num">${dayFor(key).length}</span></button>`).join("")}</div>` : "";
+  let h = chips + (D.length ? `<div class="tline">${D.map(x => `<button class="titem" data-did="${esc(x.id)}"><span class="ttime num">${esc(x.time || "")}</span><span class="tdot${forOf(x) !== "both" ? " d-" + forOf(x) : ""}" aria-hidden="true"></span><span class="tbody"><b>${esc(x.what || "")}${k === "all" ? " " + forTag(x) : ""}</b>${x.place ? `<span>${esc(x.place)}</span>` : ""}${x.who ? `<span>${esc(x.who)}${x.phone ? " · " + esc(x.phone) : ""}</span>` : ""}</span></button>`).join("")}</div>`
+    : `<p class="empty" style="margin-top:14px">${all.length ? "אין עדיין שלבים כאן." : `עוד אין לו"ז. אפשר להתחיל מלו"ז לדוגמה, עם יום של ${esc(P.me)} ויום של ${esc(P.wife)}, ולשנות. או להוסיף שלב אחר שלב.`}</p>`);
+  h += `<div class="acts" style="margin-top:12px"><button class="btn" id="d_add">${IC.plus}שלב</button>${all.length ? "" : `<button class="btn sec" id="d_tpl">לו"ז לדוגמה</button>`}${D.length ? `<button class="btn sec" id="d_wa">${IC.chat}שליחה בוואטסאפ</button>` : ""}</div>`;
   h += `<div class="ibox" style="margin-top:14px;padding:12px 14px"><b>שיתוף לספקים ולמשפחה, בלי חשבון</b>${tok ? `<p class="hint" style="margin:6px 0">כל מי שיש לו את הקישור רואה את הלו"ז (רק לקריאה, בלי המשימות והכסף).</p><code class="key" id="d_link">${esc(DAY_URL + "?t=" + tok)}</code><div class="acts" style="margin-top:8px"><button class="btn sec" id="d_cp">העתקת הקישור</button><button class="btn sec" id="d_sh">${IC.chat}שליחה</button><button class="btn quiet" id="d_off" style="color:var(--late)">ביטול הקישור</button></div>` : `<p class="hint" style="margin:6px 0">קישור שאפשר לשלוח לצלם, ללהקה ולמשפחה. הם יראו את הלו"ז המעודכן, בלי להתקין כלום.</p><button class="btn sec" id="d_on">יצירת קישור</button>`}</div>`;
   return h;
 }
 function dayText() {
   const W = S.board.wedding;
-  return `לו"ז יום החתונה${W ? " · " + new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W)) : ""}\n` + dayAll().map(x => `${x.time || ""}  ${x.what || ""}${x.place ? " · " + x.place : ""}${x.who ? " · " + x.who : ""}${x.phone ? " " + x.phone : ""}`).join("\n");
+  const k = S.dayFor || "all";
+  return `לו"ז יום החתונה${k !== "all" ? " של " + FOR()[k] : ""}${W ? " · " + new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(W)) : ""}\n` + dayFor(k).map(x => `${x.time || ""}  ${x.what || ""}${k === "all" && forOf(x) !== "both" ? " (" + FOR()[forOf(x)] + ")" : ""}${x.place ? " · " + x.place : ""}${x.who ? " · " + x.who : ""}${x.phone ? " " + x.phone : ""}`).join("\n");
 }
 
 function docsHtml() {
@@ -199,8 +206,12 @@ function eventClick(e) {
   if (hit("#t_many")) { manyTables(); return true; }
   const tc = hit("[data-tid]"); if (tc) { const tb = tablesAll().find(x => x.id === tc.dataset.tid); if (tb) editTable(tb); return true; }
   if (hit("#d_add")) { editDay(null); return true; }
-  if (hit("#d_tpl")) { const T = [["09:00", "התארגנות הכלה: איפור ושיער", ""], ["10:00", "התארגנות החתן", ""], ["13:00", "צילומי זוגיות ומשפחה", "הצלם"], ["17:30", "קבלת פנים", "האולם"], ["18:30", "חופה וקידושין", "הרב"], ["19:15", "כניסה לאולם וריקודים ראשונים", "הלהקה"], ["19:45", "ארוחה", "האולם"], ["21:00", "סבב ריקודים", "הלהקה"], ["23:30", "סיום", ""]];
-    DB.updBoard(S.bid, { day: T.map(([time, what, who]) => ({ id: rnd(6), time, what, who, phone: "", place: "" })) }); toast("נוסף לו\"ז לדוגמה. לוחצים על כל שלב כדי לשנות"); return true; }
+  if (hit("#d_tpl")) {
+    const T = [["08:00", "איפור ושיער", "", "wife"], ["09:00", "תספורת וגילוח", "", "me"], ["11:00", "התלבשות והתארגנות", "", "me"], ["11:30", "שמלה והתארגנות", "", "wife"],
+      ["13:00", "צילומי זוגיות", "הצלם", "both"], ["14:30", "צילומי משפחה", "הצלם", "both"], ["16:30", "קבלת פנים של הכלה", "", "wife"], ["16:30", "קבלת פנים של החתן וחתימת הכתובה", "הרב", "me"],
+      ["17:45", "הינומה", "", "both"], ["18:30", "חופה וקידושין", "הרב", "both"], ["19:15", "כניסה לאולם וריקודים ראשונים", "הלהקה", "both"], ["19:45", "ארוחה", "האולם", "both"], ["21:00", "סבב ריקודים", "הלהקה", "both"], ["23:30", "סיום", "", "both"]];
+    DB.updBoard(S.bid, { day: T.map(([time, what, who, f]) => ({ id: rnd(6), time, what, who, phone: "", place: "", for: f })) }); toast("נוסף לו\"ז לדוגמה. לוחצים על כל שלב כדי לשנות"); return true; }
+  const df = hit("[data-dfor]"); if (df) { S.dayFor = df.dataset.dfor; draw(); return true; }
   const di = hit("[data-did]"); if (di) { const x = dayAll().find(y => y.id === di.dataset.did); if (x) editDay(x); return true; }
   if (hit("#d_wa")) { openWa(dayText()); return true; }
   if (hit("#d_on")) { DB.updBoard(S.bid, { dayTok: rnd(20) }); toast("נוצר קישור"); return true; }
@@ -326,15 +337,17 @@ function editTable(t) {
   });
 }
 function editDay(x) {
-  const isNew = !x; x = Object.assign({ time: "", what: "", who: "", phone: "", place: "" }, x || {});
+  const isNew = !x; x = Object.assign({ time: "", what: "", who: "", phone: "", place: "", for: S.dayFor && S.dayFor !== "all" ? S.dayFor : "both" }, x || {});
   sheet(isNew ? "שלב חדש בלו\"ז" : (x.what || "שלב"), sb => {
     sb.innerHTML = `<div class="two"><div class="fld"><label for="dy_t">שעה</label><input class="inp" id="dy_t" type="time" value="${esc(x.time || "")}"></div><div class="fld"><label for="dy_pl">איפה</label><input class="inp" id="dy_pl" value="${esc(x.place || "")}" autocomplete="off"></div></div>
       <div class="fld"><label for="dy_w">מה קורה</label><input class="inp" id="dy_w" value="${esc(x.what || "")}" autocomplete="off"></div>
+      <div class="fld"><span class="lb">של מי</span>${seg("dy_f", FOR(), forOf(x))}</div>
       <div class="two"><div class="fld"><label for="dy_who">איש קשר</label><input class="inp" id="dy_who" value="${esc(x.who || "")}" placeholder="הצלם, הרב..." autocomplete="off"></div><div class="fld"><label for="dy_ph">טלפון</label><input class="inp" id="dy_ph" type="tel" inputmode="tel" value="${esc(x.phone || "")}" autocomplete="off"></div></div>
       <button class="btn wide" id="dy_save">שמירה</button>${isNew ? "" : `<div class="acts"><button class="btn quiet" id="dy_x" style="color:var(--late)">${IC.trash}מחיקה</button></div>`}`;
+    const forGet = segVal($("#dy_f", sb), forOf(x));
     $("#dy_save", sb).onclick = () => {
       const what = $("#dy_w", sb).value.trim(); if (!what) { toast("מה קורה בשלב הזה?"); return; }
-      const o = { id: x.id || rnd(6), time: $("#dy_t", sb).value || "", what: what.slice(0, 120), place: $("#dy_pl", sb).value.trim().slice(0, 80), who: $("#dy_who", sb).value.trim().slice(0, 60), phone: $("#dy_ph", sb).value.trim().slice(0, 30) };
+      const o = { id: x.id || rnd(6), time: $("#dy_t", sb).value || "", what: what.slice(0, 120), place: $("#dy_pl", sb).value.trim().slice(0, 80), who: $("#dy_who", sb).value.trim().slice(0, 60), phone: $("#dy_ph", sb).value.trim().slice(0, 30), for: forGet() };
       const D = dayAll(); DB.updBoard(S.bid, { day: isNew ? [...D, o] : D.map(y => y.id === o.id ? o : y) }); closeSheet(); toast("נשמר");
     };
     const del = $("#dy_x", sb); if (del) del.onclick = () => { DB.updBoard(S.bid, { day: dayAll().filter(y => y.id !== x.id) }); closeSheet(); toast("נמחק"); };
