@@ -160,8 +160,9 @@ function calCard(L) {
 // a tapped day in the calendar: what is on it, each one opens
 function dayList(L) {
   const k = S.calDay, its = L.filter(i => i.due === k).sort((a, b) => (a.done - b.done) || ((a.time || "99") < (b.time || "99") ? -1 : 1));
+  const dd = diffDays(k), left = dd === 0 ? "היום" : dd === 1 ? "מחר" : dd === -1 ? "אתמול" : dd > 0 ? `עוד ${dd} ימים` : `לפני ${-dd} ימים`;
   const head = `${longD(k)} · ${hebD(k)}${k === S.board.wedding ? " · יום החתונה" : ""}`;
-  return `<div class="daysel"><div class="dsh"><b>${esc(head)}</b><button class="ibtn sm" data-cd="${k}" aria-label="סגירה">${IC.close}</button></div>
+  return `<div class="daysel"><div class="dsh"><span><b>${esc(head)}</b><span class="dleft num${dd < 0 ? " past" : ""}">${esc(left)}</span></span><button class="ibtn sm" data-cd="${k}" aria-label="סגירה">${IC.close}</button></div>
     ${its.length ? its.map(i => `<button class="next${i.done ? " dn" : ""}" data-ci="${esc(i.id)}"><span class="num">${esc(i.time || "")}</span><span>${esc(i.title)}${i.done ? " · בוצע" : ""}</span></button>`).join("") : `<div class="blabel">${k === S.board.wedding ? "החתונה!" : "אין משימות ביום הזה"}</div>`}</div>`;
 }
 // up to three tables drawn as a floor plan: a seat for each place, filled by who sits there
