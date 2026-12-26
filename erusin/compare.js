@@ -9,12 +9,14 @@ function compareVendors(list, title) {
     sb.classList.add("cmpsheet");
     let onlyDiff = !!S.cmpDiff;
     const paint = () => {
-      const fp = V.map(finalPrice), priced = fp.filter(x => x != null), lo = priced.length ? Math.min(...priced) : null, hi = priced.length ? Math.max(...priced) : null;
+      const fp = V.map(finalPrice), priced = fp.filter(x => x != null), hi = priced.length ? Math.max(...priced) : null;
+      // the cheapest that can still come: a booked vendor is out of the game
+      const inGame = fp.filter((x, k) => x != null && V[k].avail !== "booked"), lo = inGame.length ? Math.min(...inGame) : priced.length ? Math.min(...priced) : null;
       const perH = V.map((v, k) => fp[k] != null && num(v.hours) ? fp[k] / num(v.hours) : null), ph = perH.filter(x => x != null), loH = ph.length > 1 ? Math.min(...ph) : null;
       const yesno = b => b === true ? `<span class="cy">${IC.check}כן</span>` : b === false ? `<span class="cn">לא</span>` : "";
       const rows = [
         ["מחיר סופי", v => { const k = V.indexOf(v), p = fp[k]; if (p == null) return ""; const w = hi ? Math.max(8, Math.round(p / hi * 100)) : 0;
-          return `<b class="num cmpbig">${money(p)}</b><span class="cbar"><i style="width:${w}%"></i></span>${lo != null && p > lo ? `<small class="num cdiff">יותר ב-${money(p - lo)}</small>` : priced.length > 1 ? `<small class="cbest">הכי זול</small>` : ""}`; }, v => { const p = finalPrice(v); return p != null && p === lo && priced.length > 1; }],
+          return `<b class="num cmpbig">${money(p)}</b><span class="cbar"><i style="width:${w}%"></i></span>${v.avail === "booked" ? `<small class="cdiff">תפוסים</small>` : lo != null && p > lo ? `<small class="num cdiff">יותר ב-${money(p - lo)}</small>` : priced.length > 1 ? `<small class="cbest">הכי זול</small>` : ""}`; }, v => { const p = finalPrice(v); return p != null && p === lo && v.avail !== "booked" && priced.length > 1; }],
         ["מחיר ההצעה", v => num(v.price) != null && num(v.distFee) ? `<span class="num">${money(v.price)}</span>` : ""],
         ["תוספת מרחק", v => num(v.distFee) ? `<span class="num">${money(v.distFee)}</span>` : ""],
         ["מע\"מ", v => typeof v.vat === "boolean" ? (v.vat ? "כלול" : `<span class="cn">לא כלול</span>`) : ""],
@@ -38,7 +40,7 @@ function compareVendors(list, title) {
       const same = cells.length - shown.length;
       sb.innerHTML = `<div class="cmptools"><button class="chip${onlyDiff ? " on" : ""}" id="cmp_d" aria-pressed="${onlyDiff}">רק מה ששונה</button><span class="hint num">${V.length} ספקים${same ? `, ${same} שורות זהות הוסתרו` : ""}</span></div>
         <div class="cmpwrap" role="region" aria-label="טבלת השוואה" tabindex="0"><table class="cmpt" style="--n:${V.length}"><thead><tr><th scope="col"><span class="sr">נושא</span></th>${V.map(v => `<th scope="col" class="${v.avail === "booked" ? "out" : ""}"><button class="cname" data-cv="${esc(v.id)}">${esc(v.name || "בלי שם")}</button>${v.status === "closed" ? `<small class="cbest">בחרנו</small>` : ""}</th>`).join("")}</tr></thead>
-        <tbody>${shown.map(([label, c, b]) => `<tr><th scope="row">${esc(label)}</th>${c.map((x, k) => `<td class="${b[k] ? "best" : ""}${label === "מחיר סופי" && b[k] ? " lowest" : ""}${label === "פנויים בתאריך" ? " av " + (V[k].avail || "") : ""}">${x || `<span class="cna">—</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+        <tbody>${shown.map(([label, c, b]) => `<tr><th scope="row">${esc(label)}</th>${c.map((x, k) => `<td class="${b[k] ? "best" : ""}${label === "מחיר סופי" && b[k] ? " lowest" : ""}${label === "פנויים בתאריך" ? " avl avl-" + (V[k].avail || "unknown") : ""}">${x || `<span class="cna">—</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
         <p class="hint" style="margin:0">ירוק: הכי זול ופנויים בתאריך. אדום: תפוסים. זהב: הכי טוב בשורה. לחיצה על שם הספק פותחת אותו.</p>
         <button class="btn sec wide" id="cmp_wa">${IC.chat}שליחת ההשוואה בוואטסאפ</button>`;
       $("#cmp_d", sb).onclick = () => { onlyDiff = S.cmpDiff = !onlyDiff; paint(); };
