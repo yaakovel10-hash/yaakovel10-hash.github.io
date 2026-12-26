@@ -60,10 +60,10 @@ async function uploadPhoto(file, place) {
 }
 
 /* ---------- the home screen ---------- */
-function stage(place, card) {
+function stage(place, card, open) {
   const d = photoOf(place), full = photoUrl(d), u = full || (d && d.thumb);
   return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""${full ? "" : ' class="blur"'}><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
-    : `${RINGS("ph-art")}${d && (S.purl || {})[d.id] === "x" ? `<button class="ph-add" data-phr="${esc(d.id)}">${HIC.cam}התמונה לא נטענה. לנסות שוב</button>` : `<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען את התמונה..." : "הוספת תמונה"}</button>`}`}</div><div class="float">${card}</div></div>`;
+    : `${RINGS("ph-art")}${d && (S.purl || {})[d.id] === "x" ? `<button class="ph-add" data-phr="${esc(d.id)}">${HIC.cam}התמונה לא נטענה. לנסות שוב</button>` : `<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען את התמונה..." : "הוספת תמונה"}</button>`}`}</div><div class="float${open ? " pfx" : ""}"${open ? ` data-pfx role="button" tabindex="0" aria-expanded="${!!S.pfOpen}" aria-label="פרטים: ההחלטה הבאה, התשלום הבא ומצב לפי נושא"` : ""}>${card}</div></div>`;
 }
 const head = (n, title, sub, go, goTo, small) => `<div class="hh${small ? " sm" : ""}"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span>${sub ? `<p>${esc(sub)}</p>` : ""}</div>
   ${go ? `<button class="hgo" data-go="${goTo}">${esc(go)}${HIC.arrow}</button>` : ""}`;
@@ -77,10 +77,10 @@ function homeHtml() {
   const av = photoSrc(photoOf("profile"));
   const ring = `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--soft)" stroke-width="3"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct / 100 * 150.8).toFixed(1)} 151" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="var(--ink2)" font-family="Heebo">${pct}%</text></svg>`;
   h += `<section class="hsec first">${head("01", "הפרופיל שלכם", "", "", "", true)}${stage("profile", `
-    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? `${esc(longD(W))}<br>${esc(hebD(W, true))}` : "עוד לא נקבע תאריך"}</small></div></div>
+    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? (S.pfOpen ? `${esc(longD(W))}<br>${esc(hebD(W, true))}` : esc(fmtLong(W))) : "עוד לא נקבע תאריך"}</small></div></div>
     <div class="fdiv"></div>
     <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>${isW() ? "מהמחברת בוצע" : "מהמשימות בוצעו"}</span></div></div>
-    ${nextTwo()}${secProgress()}`)}</section>`;
+    ${S.pfOpen ? nextTwo() + secProgress() : ""}`, true)}</section>`;
 
   // 02 budget
   const m = moneyStats(), V = (S.vendors || []).filter(v => v.status === "closed" && num(v.price));
@@ -135,7 +135,7 @@ function secProgress() {
     const vs = V.filter(v => v.section === k && v.status !== "dropped"), cl = vs.find(v => v.status === "closed"), q = vs.filter(v => num(v.price) != null || v.status === "quote" || v.status === "met");
     const its = S.items.filter(i => i.section === k), dn = its.filter(i => i.done).length;
     const [st, cls, pct] = cl ? ["סגור: " + cl.name, "ok", 100] : q.length > 1 ? ["בהשוואה, " + q.length + " הצעות", "cmp", 60] : q.length ? ["הצעה אחת", "cmp", 40] : vs.length ? ["פנינו", "go", 20] : dn ? ["בתהליך", "go", Math.round(dn / its.length * 100)] : ["עוד לא התחלנו", "no", 0];
-    return `<div class="sp ${cls}"><span class="sn">${esc(SN[k] || k)}</span><span class="ss">${esc(st)}</span><span class="cbar"><i style="width:${pct}%"></i></span></div>`;
+    return `<div class="sp sp-${cls}"><span class="sn">${esc(SN[k] || k)}</span><span class="ss">${esc(st)}</span><span class="cbar"><i style="width:${pct}%"></i></span></div>`;
   }).join("");
   return `<div class="fdiv"></div><div class="sps">${rows}</div>`;
 }
@@ -146,16 +146,24 @@ function calCard(L) {
   const dues = new Set(L.filter(i => !i.done && i.due).map(i => i.due));
   let cells = ["א", "ב", "ג", "ד", "ה", "ו", "ש"].map(d => `<span class="dw">${d}</span>`).join("");
   for (let k = 0; k < first; k++) cells += `<span class="dd out num">${prevDim - first + k + 1}</span>`;
-  for (let d = 1; d <= dim; d++) { const k = key(d); cells += `<span class="dd num${k === T ? " td" : ""}${dues.has(k) ? " has" : ""}${k === S.board.wedding ? " wd" : ""}"${k === S.board.wedding ? ' aria-label="יום החתונה"' : ""}><b>${d}</b></span>`; }
+  for (let d = 1; d <= dim; d++) { const k = key(d), tap = dues.has(k) || k === S.board.wedding, tag = tap ? "button" : "span";
+    cells += `<${tag} class="dd num${k === T ? " td" : ""}${dues.has(k) ? " has" : ""}${k === S.board.wedding ? " wd" : ""}${k === S.calDay ? " sel" : ""}"${tap ? ` data-cd="${k}" aria-pressed="${k === S.calDay}"` : ""}${k === S.board.wedding ? ' aria-label="יום החתונה"' : ""}><b>${d}</b></${tag}>`; }
   const tail = (7 - (first + dim) % 7) % 7; for (let k = 1; k <= tail; k++) cells += `<span class="dd out num">${k}</span>`;
   const up = L.filter(i => !i.done && i.due && i.due >= T).sort((a, b) => (a.due + (a.time || "99")) < (b.due + (b.time || "99")) ? -1 : 1).slice(0, 2);
   const when = i => i.due === T ? (i.time || "היום") : i.due === addDays(T, 1) ? (i.time ? "מחר " + i.time : "מחר") : new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric" }).format(parse(i.due));
   return `<div class="cdn" style="align-items:center"><div class="calh">${esc(new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" }).format(base))}</div>
       <span style="display:flex"><button class="ibtn" data-cm="-1" aria-label="החודש הקודם">${HIC.prev}</button><button class="ibtn" data-cm="1" aria-label="החודש הבא">${HIC.next}</button></span></div>
     <div class="cal">${cells}</div><div class="fdiv"></div>
-    <div class="nexts">${up.length ? up.map(i => `<div class="next"><span class="num">${esc(when(i))}</span><span>${esc(i.title)}</span></div>`).join("") : `<div class="blabel">אין משימות עם תאריך קדימה</div>`}</div>`;
+    ${S.calDay ? dayList(L) : `<div class="nexts">${up.length ? up.map(i => `<button class="next" data-ci="${esc(i.id)}"><span class="num">${esc(when(i))}</span><span>${esc(i.title)}</span></button>`).join("") : `<div class="blabel">אין משימות עם תאריך קדימה</div>`}</div>`}`;
 }
 
+// a tapped day in the calendar: what is on it, each one opens
+function dayList(L) {
+  const k = S.calDay, its = L.filter(i => i.due === k).sort((a, b) => (a.done - b.done) || ((a.time || "99") < (b.time || "99") ? -1 : 1));
+  const head = `${longD(k)} · ${hebD(k)}${k === S.board.wedding ? " · יום החתונה" : ""}`;
+  return `<div class="daysel"><div class="dsh"><b>${esc(head)}</b><button class="ibtn sm" data-cd="${k}" aria-label="סגירה">${IC.close}</button></div>
+    ${its.length ? its.map(i => `<button class="next${i.done ? " dn" : ""}" data-ci="${esc(i.id)}"><span class="num">${esc(i.time || "")}</span><span>${esc(i.title)}${i.done ? " · בוצע" : ""}</span></button>`).join("") : `<div class="blabel">${k === S.board.wedding ? "החתונה!" : "אין משימות ביום הזה"}</div>`}</div>`;
+}
 // up to three tables drawn as a floor plan: a seat for each place, filled by who sits there
 function seatCard() {
   const T = tablesAll(), G = guestsAll().filter(g => g.rsvp !== "no"), total = G.reduce((s, g) => s + gN(g), 0);
@@ -191,7 +199,10 @@ function homeClick(e) {
   const pr = hit("[data-phr]"); if (pr) { delete S.purl[pr.dataset.phr]; draw(); return true; }
   const ph = hit("[data-ph]"); if (ph) { if (wait()) return true; S.phPlace = ph.dataset.ph; const f = $("#ph_f"); f && f.click(); return true; }
   const hd = hit("[data-hdf]"); if (hd) { S.homeFor = hd.dataset.hdf; draw(); return true; }
-  const cm = hit("[data-cm]"); if (cm) { S.calM = (S.calM || 0) + Number(cm.dataset.cm); draw(); return true; }
+  if (!hit("button,a,input") && hit("[data-pfx]")) { S.pfOpen = !S.pfOpen; draw(); return true; }
+  const cd = hit("[data-cd]"); if (cd) { S.calDay = S.calDay === cd.dataset.cd ? null : cd.dataset.cd; draw(); return true; }
+  const ci = hit("[data-ci]"); if (ci) { const it = S.items.find(x => x.id === ci.dataset.ci); if (it) editItem(it); return true; }
+  const cm = hit("[data-cm]"); if (cm) { S.calM = (S.calM || 0) + Number(cm.dataset.cm); S.calDay = null; draw(); return true; }
   return false;
 }
 function homeChange(e) { if (e.target.id === "ph_f" && e.target.files && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ""; uploadPhoto(f, S.phPlace || "profile"); } }
