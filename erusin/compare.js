@@ -19,6 +19,7 @@ function compareVendors(list, title) {
         ["תוספת מרחק", v => num(v.distFee) ? `<span class="num">${money(v.distFee)}</span>` : ""],
         ["מע\"מ", v => typeof v.vat === "boolean" ? (v.vat ? "כלול" : `<span class="cn">לא כלול</span>`) : ""],
         ["פנויים בתאריך", v => v.avail && v.avail !== "unknown" ? `<span class="tag av-${esc(v.avail)}">${esc(AV[v.avail])}</span>${v.availNote ? `<small>${esc(v.availNote)}</small>` : ""}` : "", v => v.avail === "available"],
+        ["תוקף ההצעה", v => validTag(v)],
         ["איפה זה עומד", v => `<span class="tag vs-${esc(v.status || "quote")}">${esc(VS[v.status] || VS.quote)}</span>`],
         ["הרכב", v => esc(v.lineup || "")],
         ["שעות", v => num(v.hours) != null ? `<span class="num">${num(v.hours)}</span>` : "", v => num(v.hours) != null && num(v.hours) === Math.max(...V.map(x => num(x.hours) ?? -1)) && V.filter(x => num(x.hours) != null).length > 1],
@@ -30,14 +31,15 @@ function compareVendors(list, title) {
         ["טלפון", v => [v.phone, v.phone2].filter(Boolean).map((ph, k) => `<span class="cph"><a class="num" href="tel:${esc(String(ph).replace(/[^\d+]/g, ""))}">${esc(ph)}</a>${waNum(ph) ? `<a class="ibtn sm" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(v.name)}">${IC.chat}</a>` : ""}${k === 0 && v.phone2 ? `<small>ראשי</small>` : ""}</span>`).join("")],
         ["קישורים", v => (v.links || []).filter(l => safeUrl(l.url)).map(l => `<a class="clink" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${IC.link}${esc(l.label || "קישור")}</a>`).join("")],
       ];
-      const cells = rows.map(([label, f, best]) => [label, V.map(v => f(v)), best ? V.map(best) : V.map(() => false)]).filter(([, c]) => c.some(Boolean));
-      const plain = h => String(h).replace(/<[^>]+>/g, "").trim();
+      const plain = h => String(h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+      // a row with nothing in it for any vendor is not shown at all
+      const cells = rows.map(([label, f, best]) => [label, V.map(v => f(v)), best ? V.map(best) : V.map(() => false)]).filter(([, c]) => c.some(x => plain(x)));
       const shown = onlyDiff ? cells.filter(([label, c]) => label === "מחיר סופי" || new Set(c.map(plain)).size > 1) : cells;
       const same = cells.length - shown.length;
       sb.innerHTML = `<div class="cmptools"><button class="chip${onlyDiff ? " on" : ""}" id="cmp_d" aria-pressed="${onlyDiff}">רק מה ששונה</button><span class="hint num">${V.length} ספקים${same ? `, ${same} שורות זהות הוסתרו` : ""}</span></div>
-        <div class="cmpwrap" role="region" aria-label="טבלת השוואה" tabindex="0"><table class="cmpt" style="--n:${V.length}"><thead><tr><th scope="col"><span class="sr">נושא</span></th>${V.map(v => `<th scope="col"><button class="cname" data-cv="${esc(v.id)}">${esc(v.name || "בלי שם")}</button>${v.status === "closed" ? `<small class="cbest">בחרנו</small>` : ""}</th>`).join("")}</tr></thead>
-        <tbody>${shown.map(([label, c, b]) => `<tr><th scope="row">${esc(label)}</th>${c.map((x, k) => `<td class="${b[k] ? "best" : ""}">${x || `<span class="cna">—</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-        <p class="hint" style="margin:0">מסומן בזהב: הכי טוב בשורה. לחיצה על שם הספק פותחת אותו לעריכה.</p>
+        <div class="cmpwrap" role="region" aria-label="טבלת השוואה" tabindex="0"><table class="cmpt" style="--n:${V.length}"><thead><tr><th scope="col"><span class="sr">נושא</span></th>${V.map(v => `<th scope="col" class="${v.avail === "booked" ? "out" : ""}"><button class="cname" data-cv="${esc(v.id)}">${esc(v.name || "בלי שם")}</button>${v.status === "closed" ? `<small class="cbest">בחרנו</small>` : ""}</th>`).join("")}</tr></thead>
+        <tbody>${shown.map(([label, c, b]) => `<tr><th scope="row">${esc(label)}</th>${c.map((x, k) => `<td class="${b[k] ? "best" : ""}${label === "מחיר סופי" && b[k] ? " lowest" : ""}${label === "פנויים בתאריך" ? " av " + (V[k].avail || "") : ""}">${x || `<span class="cna">—</span>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+        <p class="hint" style="margin:0">ירוק: הכי זול ופנויים בתאריך. אדום: תפוסים. זהב: הכי טוב בשורה. לחיצה על שם הספק פותחת אותו.</p>
         <button class="btn sec wide" id="cmp_wa">${IC.chat}שליחת ההשוואה בוואטסאפ</button>`;
       $("#cmp_d", sb).onclick = () => { onlyDiff = S.cmpDiff = !onlyDiff; paint(); };
       $$(".cname", sb).forEach(b => b.onclick = () => { const v = V.find(x => x.id === b.dataset.cv); if (v) editVendor(v); });

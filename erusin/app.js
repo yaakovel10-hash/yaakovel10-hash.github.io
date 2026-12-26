@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "43";
+const VERSION = "44";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -103,8 +103,25 @@ const cmpOf = i => { const id = String(i.id); if (i.tpl && CMP[id.slice(2)]) ret
 // vendors: one record per vendor, with where it stands, what is included and its payments
 const VS = { contacted: "פנינו", quote: "קיבלנו הצעה", met: "נפגשנו", closed: "סגרנו", dropped: "ירד מהפרק" };
 const AV = { unknown: "לא ידוע", checking: "בודקים", available: "פנויים בתאריך", booked: "תפוסים בתאריך" };
+// "כ״ו אדר ב׳", and with the year "כ״ו אדר ב׳ תשפ״ז"
+const gem = n => { const L = [[400, "ת"], [300, "ש"], [200, "ר"], [100, "ק"], [90, "צ"], [80, "פ"], [70, "ע"], [60, "ס"], [50, "נ"], [40, "מ"], [30, "ל"], [20, "כ"], [10, "י"], [9, "ט"], [8, "ח"], [7, "ז"], [6, "ו"], [5, "ה"], [4, "ד"], [3, "ג"], [2, "ב"], [1, "א"]]; let t = "";
+  n %= 1000; for (const [v, c] of L) while (n >= v) { if (n === 15) { t += "טו"; n = 0; break; } if (n === 16) { t += "טז"; n = 0; break; } t += c; n -= v; }
+  return t.length === 1 ? t + "׳" : t.slice(0, -1) + "״" + t.slice(-1); };
+const hebD = (d, year) => { try { const P2 = {}; new Intl.DateTimeFormat("he-u-ca-hebrew", { day: "numeric", month: "long", year: "numeric" }).formatToParts(parse(d)).forEach(x => P2[x.type] = x.value);
+  const m = String(P2.month || "").replace(/^ב/, ""); return `${gem(+P2.day)} ${m}${year ? " " + gem(+P2.year) : ""}`; } catch (_) { return ""; } };
+const longD = d => { const x = parse(d); return `יום ${["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"][x.getDay()]} ${x.getDate()}.${x.getMonth() + 1}.${x.getFullYear()}`; };
+const sinceTxt = t => { if (!t) return ""; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "מהיום" : d === 1 ? "מאתמול" : `כבר ${d} ימים`; };
+const waitTxt = i => `ממתין${i.wait ? " ל" + String(i.wait).replace(/^ל/, "") : " לתשובה"}${i.waitSince ? " · " + sinceTxt(i.waitSince) : ""}`;
+// how long a quote still holds: "בתוקף עוד 5 ימים", and a warning a week before
+const validTag = v => { if (!v.validUntil || v.status === "closed" || v.status === "dropped") return ""; const d = diffDays(v.validUntil); return d < 0 ? `<span class="tag late">ההצעה פגה</span>` : `<span class="tag${d <= 7 ? " urg" : ""} num">${d === 0 ? "ההצעה בתוקף עד היום" : d === 1 ? "ההצעה בתוקף עד מחר" : `ההצעה בתוקף עוד ${d} ימים`}</span>`; };
 const finalPrice = v => num(v.price) != null ? num(v.price) + (num(v.distFee) || 0) : null;
 const safeUrl = u => /^https:\/\/[^\s<>"]+$/i.test(String(u || "").trim()) ? String(u).trim() : null;
+// a closed vendor: what was paid, what is left, and each payment with its note ("ממתין לאבא של חושן")
+function payBlock(v) {
+  const ps = paysOf(v).filter(p => num(p.amount)), price = finalPrice(v), paid = ps.filter(p => p.paid).reduce((s, p) => s + num(p.amount), 0), left = price != null ? Math.max(0, price - paid) : null;
+  const rows = ps.slice().sort((a, b) => (a.due || "9") < (b.due || "9") ? -1 : 1).map(p => `<div class="pline${p.paid ? " ok" : ""}"><span class="pdot" aria-hidden="true"></span><span class="pl">${esc(p.label || "תשלום")}${p.note ? `<small>${esc(p.note)}</small>` : ""}</span><span class="num">${money(p.amount)}</span><span class="pst">${p.paid ? "שולם" : p.due ? esc(fmtD(p.due)) : "ממתין"}</span></div>`).join("");
+  return `<div class="payblk"><div class="pbh"><span>תשלומים</span>${price != null ? `<span class="num">שולם ${money(paid)}${left ? ` · נשאר <b>${money(left)}</b>` : " · הכל שולם"}</span>` : ""}</div>${price ? `<span class="cbar"><i style="width:${Math.min(100, Math.round(paid / price * 100))}%"></i></span>` : ""}${rows || `<p class="hint" style="margin:4px 0 0">עוד לא נרשמו תשלומים. מוסיפים בעריכת הספק.</p>`}</div>`;
+}
 const phoneLine = (v, ph, label, main) => ph ? `<div class="irow"><span class="il">${label}${main ? ` <span class="tag mainph">ראשי</span>` : ""}</span><span class="iph"><a class="num" href="tel:${esc(String(ph).replace(/[^\d+]/g, ""))}">${esc(ph)}</a>${waNum(ph) ? `<a class="ibtn sm" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(v.name)}">${IC.chat}</a>` : ""}</span></div>` : "";
 const CLOSE_BY_SEC = { venue: "t-v4", photo: "t-p3", music: "t-m2" };
 const num = v => typeof v === "number" && isFinite(v) ? v : null;
@@ -528,6 +545,10 @@ function fixRemNext() {
 // one task can belong to several people: "people" holds them all, "person" is the first (older items have only it)
 const ppl = i => Array.isArray(i.people) && i.people.length ? i.people.filter(k => P[k]) : [P[i.person] ? i.person : "me"];
 const hasP = (i, k) => ppl(i).includes(k);
+// the person filter: one person, or "both" for what the two of you share
+const whoM = (i, k) => k === "all" || (k === "both" ? hasP(i, "me") && hasP(i, "wife") : hasP(i, k));
+const WHO = () => [["all", "כולם"], ["me", P.me], ["wife", P.wife], ["both", "של שנינו"], ["myParents", P.myParents], ["herParents", P.herParents]];
+const twho = () => S.twho || myP();
 const pNames = i => ppl(i).map(k => P[k]).join(", ");
 const myP = () => S.board && S.user && S.board.owner && S.user.uid !== S.board.owner ? "wife" : "me";
 const okEv = i => S.ev === "all" || i.event === S.ev;
@@ -554,8 +575,8 @@ function card(i) {
   return `<div class="it${i.done ? " done" : ""}" data-id="${esc(i.id)}">
     <button class="ck" data-a="done" aria-label="${i.done ? "בטל סימון" : "סמן כבוצע"}: ${esc(i.title)}"><span>${i.done ? IC.check : ""}</span></button>
     <button class="tx" data-a="edit"><div class="tt">${esc(i.title)}</div><div class="meta">
-      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${stOf(i) !== "todo" && stOf(i) !== "done" ? `<span class="tag st-${stOf(i)}">${esc(stOf(i) === "waiting" && i.wait ? "ממתין: " + i.wait : ST[stOf(i)])}</span>` : ""}${notesOf(i).length ? `<span class="tag num">${notesOf(i).length === 1 ? "הערה אחת" : notesOf(i).length + " הערות"}</span>` : ""}${(() => { if (!cmpOf(i)) return ""; const vs = vendorsFor(i).filter(v => v.status !== "dropped"), c = vs.find(v => v.status === "closed"); return c ? `<span class="tag ans">נבחר: ${esc(c.name)}</span>` : vs.length ? `<span class="tag ans num">${vs.length === 1 ? "ספק אחד" : vs.length + " ספקים"}</span>` : ""; })()}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
-      ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}</span>` : i.before != null ? `<span class="tag">${esc(fmtBefore(i.before))}</span>` : ""}
+      ${priOf(i) === 1 && !i.done ? `<span class="tag urg">דחוף</span>` : ""}${stOf(i) !== "todo" && stOf(i) !== "done" ? `<span class="tag st-${stOf(i)}">${esc(stOf(i) === "waiting" ? waitTxt(i) : ST[stOf(i)])}</span>` : ""}${notesOf(i).length ? `<span class="tag num">${notesOf(i).length === 1 ? "הערה אחת" : notesOf(i).length + " הערות"}</span>` : ""}${(() => { if (!cmpOf(i)) return ""; const vs = vendorsFor(i).filter(v => v.status !== "dropped"), c = vs.find(v => v.status === "closed"); return c ? `<span class="tag ans">נבחר: ${esc(c.name)}</span>` : vs.length ? `<span class="tag ans num">${vs.length === 1 ? "ספק אחד" : vs.length + " ספקים"}</span>` : ""; })()}<span class="tag k-${esc(i.kind)}">${esc(K[i.kind] || K.task)}</span>${ppl(i).map(k => `<span class="tag">${esc(P[k])}</span>`).join("")}
+      ${i.due ? `<span class="tag num${late ? " late" : ""}">${late ? "באיחור · " : ""}${esc(fmtD(i.due))}${i.time ? " " + esc(i.time) : ""}<small class="heb">${esc(hebD(i.due))}</small></span>` : i.before != null ? `<span class="tag">${esc(fmtBefore(i.before))}</span>` : ""}
       ${S.view !== "book" && i.section && i.section !== "other" ? `<span class="tag">${esc(SN[i.section] || "")}</span>` : ""}
       ${(() => { const A = askOf(i), v = ansOf(i), got = A.f.filter(([k, , t]) => v[k] && t !== "p").map(([k, , t]) => fmtAns(t, v[k])); return got.length ? `<span class="tag ans">${esc(got.slice(0, 2).join(" · "))}</span>` : A.q && !i.done ? `<span class="tag ask">למלא: ${esc(A.f[0][1])}</span>` : ""; })()}
     </div></button>
@@ -606,7 +627,7 @@ const scrollY0 = () => window.scrollY || 0;
 function grow(t) { t.style.height = "auto"; t.style.height = Math.min(180, t.scrollHeight) + "px"; }
 
 function rangeR(open) {
-  const T = today(), me = myP(), mine = open.filter(i => hasP(i, me)), T1 = addDays(T, 1), T7 = addDays(T, 7);
+  const T = today(), mine = open.filter(i => whoM(i, twho())), T1 = addDays(T, 1), T7 = addDays(T, 7);
   return [["today", "היום", mine.filter(i => i.due && i.due <= T).length], ["tomorrow", "מחר", mine.filter(i => i.due === T1).length], ["week", "השבוע", mine.filter(i => i.due && i.due <= T7).length], ["all", "הכל", open.length]];
 }
 const rangeChips = open => `<div class="who" role="group" aria-label="מתי">${rangeR(open).map(([k, n, c]) => `<button class="chip${S.range === k ? " on" : ""}" data-range="${k}" aria-pressed="${S.range === k}">${n} <span class="num">${c}</span></button>`).join("")}</div>`;
@@ -619,7 +640,7 @@ function drawView(L, open, late, now) {
   let h = "";
   if (V === "today") {
     // my tasks: the one who opened the board is "אני", the one who joined is חושן
-    const me = myP(), mine = open.filter(i => hasP(i, me)), W = S.board.wedding, T1 = addDays(T, 1), T7 = addDays(T, 7);
+    const me = myP(), mine = open.filter(i => whoM(i, twho())), W = S.board.wedding, T1 = addDays(T, 1), T7 = addDays(T, 7);
     const lateM = mine.filter(i => i.due && i.due < T), nowM = mine.filter(i => i.due === T);
     const R = rangeR(open);
     h = (!W ? `<div class="card">${IC.cal}<p>מתי החתונה? עם התאריך, כל משימה${isW() ? " מהמחברת" : ""} מקבלת את המועד שלה.</p><button class="btn" id="wd" style="min-height:40px">בחירה</button></div>` : "")
@@ -657,7 +678,7 @@ function drawView(L, open, late, now) {
     const byDue = (x, y) => ((x.before ?? -1e4) > (y.before ?? -1e4) ? -1 : (x.before ?? -1e4) < (y.before ?? -1e4) ? 1 : 0) || ((x.due || "9") < (y.due || "9") ? -1 : (x.due || "9") > (y.due || "9") ? 1 : 0) || ((x.at || 0) - (y.at || 0)) || (x.id < y.id ? -1 : 1);
     const ord = S.sort === "pri" ? (x, y) => (priOf(x) - priOf(y)) || byDue(x, y) : byDue;
     // the notebook shows everyone's tasks, or one person's: the buttons that were the "לפי אדם" tab
-    const LP = S.who === "all" ? L : L.filter(i => hasP(i, S.who));
+    const LP = L.filter(i => whoM(i, S.who));
     const groups = SEC.map(([k, n]) => [k, n, LP.filter(i => (SN[i.section] ? i.section : "other") === k).sort(ord)]).filter(([, , g]) => g.length);
     h = `<div class="who" role="group" aria-label="נושאים">${groups.map(([k, n, g]) => `<a class="chip" href="#s-${k}">${esc(n)} <span class="num">${g.filter(i => i.done).length}/${g.length}</span></a>`).join("")}</div>`
       + (groups.length ? groups.map(([k, n, g]) => { const d = g.filter(i => i.done).length; return `<h2 class="sec" id="s-${k}">${esc(n)} <small class="num">${d}/${g.length}</small></h2><div class="sbar"><i style="width:${Math.round(d / g.length * 100)}%"></i></div><div class="list">${g.map(card).join("")}</div>`; }).join("") : `<p class="empty">${S.who !== "all" && L.length ? "אין משימות של " + esc(P[S.who]) : (isW() ? "המחברת נטענת..." : "המשימות נטענות...")}</p>`);
@@ -676,7 +697,8 @@ function drawView(L, open, late, now) {
   if (S.view === "today" || S.view === "book") {
     const menu = (open, label, items) => open ? `<div class="menu" role="menu" aria-label="${label}">${items.map(([attr, k, n, on, c]) => `<button role="menuitemradio" aria-checked="${on}" ${attr}="${k}">${on ? IC.check : '<span class="i"></span>'}${esc(n)}${c != null ? ` <span class="num mc">${c}</span>` : ""}</button>`).join("")}</div>` : "";
     const sortB = `<span class="mwrap"><button class="chip sortb" id="sortb" aria-haspopup="menu" aria-expanded="${!!S.sortOpen}">${IC.sort}מיון</button>${menu(S.sortOpen, "מיון", [["time", "לפי זמן"], ["pri", "לפי דחיפות"]].map(([k, n]) => ["data-sort", k, n, S.sort === k]))}</span>`;
-    const whoB = V === "book" ? `<span class="mwrap"><button class="chip sortb${S.who !== "all" ? " on" : ""}" id="whob" aria-haspopup="menu" aria-expanded="${!!S.whoOpen}">${IC.users}${S.who === "all" ? "לפי אדם" : esc(P[S.who])}</button>${menu(S.whoOpen, "של מי", [["all", "כולם", open.length], ...Object.entries(P).map(([k, n]) => [k, n, open.filter(i => hasP(i, k)).length])].map(([k, n, c]) => ["data-who", k, n, S.who === k, c]))}</span>` : "";
+    const wk = V === "book" ? S.who : twho(), wn = (WHO().find(([k]) => k === wk) || [, ""])[1];
+    const whoB = `<span class="mwrap"><button class="chip sortb${wk !== "all" ? " on" : ""}" id="whob" aria-haspopup="menu" aria-expanded="${!!S.whoOpen}">${IC.users}${wk === "all" ? "לפי אדם" : esc(wn)}</button>${menu(S.whoOpen, "של מי", WHO().map(([k, n]) => [k, n, open.filter(i => whoM(i, k)).length]).map(([k, n, c]) => ["data-who", k, n, wk === k, c]))}</span>`;
     const EVN = { all: "כל האירועים", engagement: "אירוסין", wedding: "חתונה" };
     const evB = `<span class="mwrap"><button class="chip sortb${S.ev !== "all" ? " on" : ""}" id="evb" aria-haspopup="menu" aria-expanded="${!!S.evOpen}">${IC.cal}${S.ev === "all" ? "אירוע" : EVN[S.ev]}</button>${menu(S.evOpen, "אירוע", Object.entries(EVN).map(([k, n]) => ["data-ev", k, n, S.ev === k]))}</span>`;
     h = `<div class="sortrow">${sortB}${whoB}${evB}</div>` + h;
@@ -715,7 +737,7 @@ function bindView(v) {
     if (e.target.closest("#evb")) { S.evOpen = !S.evOpen; S.sortOpen = S.whoOpen = false; draw(); return; }
     const evm = e.target.closest("[data-ev]"); if (evm) { S.ev = evm.dataset.ev; LS.set("ev", S.ev); S.evOpen = false; draw(); const b = $("#evb"); b && b.focus(); return; }
     if (e.target.closest("#whob")) { S.whoOpen = !S.whoOpen; S.sortOpen = S.evOpen = false; draw(); if (S.whoOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
-    const wb = e.target.closest("[data-who]"); if (wb) { S.who = wb.dataset.who; S.whoOpen = false; draw(); const b = $("#whob"); b && b.focus(); return; }
+    const wb = e.target.closest("[data-who]"); if (wb) { if (S.view === "book" && S.range !== "all") S.twho = wb.dataset.who; else S.who = wb.dataset.who; S.whoOpen = false; draw(); const b = $("#whob"); b && b.focus(); return; }
     const rg = e.target.closest("[data-range]"); if (rg) { S.range = rg.dataset.range; draw(); return; }
     if (e.target.closest("#sortb")) { S.sortOpen = !S.sortOpen; S.whoOpen = S.evOpen = false; draw(); if (S.sortOpen) setTimeout(() => { const f = $('.menu [aria-checked="true"]'); f && f.focus(); }, 0); return; }
     const so = e.target.closest("[data-sort]"); if (so) { S.sort = so.dataset.sort; LS.set("sort", S.sort); S.sortOpen = false; draw(); const b = $("#sortb"); b && b.focus(); return; }
@@ -854,6 +876,7 @@ function editVendor(v, preset) {
         <div class="phrow"><input class="inp" id="v_ph" type="tel" inputmode="tel" value="${esc(v.phone || "")}" placeholder="טלפון" aria-label="טלפון ראשון" autocomplete="off"><button class="chip mainb on" data-main="1" aria-pressed="true">ראשי</button></div>
         <div class="phrow"><input class="inp" id="v_ph2" type="tel" inputmode="tel" value="${esc(v.phone2 || "")}" placeholder="טלפון נוסף" aria-label="טלפון נוסף" autocomplete="off"><button class="chip mainb" data-main="2" aria-pressed="false">ראשי</button></div>
         <p class="hint" style="margin:0">"ראשי" הוא המספר שאליו פונים קודם. הוא מופיע ראשון בכל מקום.</p></div>
+      <div class="fld"><label for="v_vu">ההצעה בתוקף עד</label><input class="inp" id="v_vu" type="date" value="${esc(v.validUntil || "")}"></div>
       <div class="fld"><span class="lb">פנויים בתאריך החתונה?</span><div class="seg" id="v_av">${Object.entries(AV).map(([k, n]) => `<button class="chip${(v.avail || "unknown") === k ? " on" : ""}" data-k="${k}" aria-pressed="${(v.avail || "unknown") === k}">${n}</button>`).join("")}</div>
         <input class="inp" id="v_avn" value="${esc(v.availNote || "")}" placeholder="פירוט, למשל: רק הצוות השני פנוי" aria-label="פירוט הזמינות" autocomplete="off" style="margin-top:6px"></div>
       <div class="fld"><label for="v_em">מייל</label><input class="inp" id="v_em" type="email" inputmode="email" value="${esc(v.email || "")}" autocomplete="off" dir="ltr"></div>
@@ -886,8 +909,8 @@ function editVendor(v, preset) {
     const contact = () => { const ph = $("#v_ph", sb).value.trim(), em = $("#v_em", sb).value.trim(); $("#v_ct", sb).innerHTML = (waNum(ph) ? `<a class="btn sec" href="tel:${esc(ph.replace(/[^\d+]/g, ""))}">${IC.phone}חיוג</a><a class="btn sec" href="https://wa.me/${waNum(ph)}" target="_blank" rel="noopener">${IC.chat}וואטסאפ</a>` : "") + (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) ? `<a class="btn sec" href="mailto:${esc(em)}">${IC.link}מייל</a>` : ""); };
     const links = () => { $("#v_lk", sb).innerHTML = (linkify($("#v_no", sb).value).match(/<a [^>]+>.*?<\/a>/g) || []).join(""); };
     const payRow = p => `<div class="pay${p.paid ? " paid" : ""}" data-pid="${esc(p.id)}"><button class="ck" data-pp aria-label="${p.paid ? "בטל סימון שולם" : "סמן כשולם"}"><span>${p.paid ? IC.check : ""}</span></button>
-        <input class="inp" data-pf="label" value="${esc(p.label || "")}" placeholder="מקדמה" aria-label="על מה"><input class="inp num" data-pf="amount" inputmode="decimal" value="${esc(num(p.amount) ?? "")}" placeholder="סכום" aria-label="סכום"><input class="inp" data-pf="due" type="date" value="${esc(p.due || "")}" aria-label="מתי"><button class="ibtn" data-pd aria-label="מחיקת התשלום" style="color:var(--late)">${IC.trash}</button></div>`;
-    const readPays = () => { $$(".pay", sb).forEach(r => { const p = pays.find(x => x.id === r.dataset.pid); if (!p) return; p.label = $("[data-pf=label]", r).value.trim(); p.amount = toNum($("[data-pf=amount]", r).value); p.due = $("[data-pf=due]", r).value || null; }); return pays.filter(p => p.amount || p.label); };
+        <input class="inp" data-pf="label" value="${esc(p.label || "")}" placeholder="מקדמה" aria-label="על מה"><input class="inp num" data-pf="amount" inputmode="decimal" value="${esc(num(p.amount) ?? "")}" placeholder="סכום" aria-label="סכום"><input class="inp" data-pf="due" type="date" value="${esc(p.due || "")}" aria-label="מתי"><button class="ibtn" data-pd aria-label="מחיקת התשלום" style="color:var(--late)">${IC.trash}</button><input class="inp pnote" data-pf="note" value="${esc(p.note || "")}" placeholder="הערה, למשל: ממתין לאבא של חושן" aria-label="הערה לתשלום"></div>`;
+    const readPays = () => { $$(".pay", sb).forEach(r => { const p = pays.find(x => x.id === r.dataset.pid); if (!p) return; p.label = $("[data-pf=label]", r).value.trim(); p.amount = toNum($("[data-pf=amount]", r).value); p.due = $("[data-pf=due]", r).value || null; p.note = $("[data-pf=note]", r).value.trim().slice(0, 120); }); return pays.filter(p => p.amount || p.label); };
     const drawPays = () => { $("#v_pays", sb).innerHTML = pays.length ? pays.map(payRow).join("") : `<p class="hint" style="margin:0">עוד אין תשלומים.</p>`; };
     contact(); links(); drawPays();
     $("#v_ph", sb).oninput = contact; $("#v_em", sb).oninput = contact; $("#v_no", sb).oninput = links;
@@ -898,7 +921,7 @@ function editVendor(v, preset) {
     $("#v_s", sb).onclick = () => {
       if (wait()) return;
       const name = $("#v_n", sb).value.trim(); if (!name) { toast("צריך שם לספק"); $("#v_n", sb).focus(); return; }
-      const o = { name: name.slice(0, 120), status: st, price: toNum($("#v_p", sb).value), section: $("#v_sec", sb).value, phone: $("#v_ph", sb).value.trim().slice(0, 40), phone2: $("#v_ph2", sb).value.trim().slice(0, 40), contact: $("#v_cn", sb).value.trim().slice(0, 60), avail: av, availNote: $("#v_avn", sb).value.trim().slice(0, 200),
+      const o = { name: name.slice(0, 120), status: st, price: toNum($("#v_p", sb).value), section: $("#v_sec", sb).value, phone: $("#v_ph", sb).value.trim().slice(0, 40), phone2: $("#v_ph2", sb).value.trim().slice(0, 40), validUntil: $("#v_vu", sb).value || null, contact: $("#v_cn", sb).value.trim().slice(0, 60), avail: av, availNote: $("#v_avn", sb).value.trim().slice(0, 200),
         lineup: $("#v_lu", sb).value.trim().slice(0, 200), hours: toNum($("#v_hr", sb).value), distFee: toNum($("#v_df", sb).value), sound: touched.v_snd ? $("#v_snd", sb).classList.contains("on") : (typeof v.sound === "boolean" ? v.sound : null), vat: touched.v_vat ? $("#v_vat", sb).classList.contains("on") : (typeof v.vat === "boolean" ? v.vat : null), email: $("#v_em", sb).value.trim().slice(0, 120), incl: $("#v_in", sb).value.trim().slice(0, 600), note: $("#v_no", sb).value.trim().slice(0, 800), payments: readPays().map(p => ({ id: p.id, label: (p.label || "").slice(0, 60), amount: p.amount, due: p.due, paid: !!p.paid, paidAt: p.paidAt || null, told: p.told || null })) };
       readLinks(); o.links = lks.map(l => ({ label: l.label || "קישור", url: safeUrl(l.url) })).filter(l => l.url).slice(0, 20);
       if (lks.some(l => l.url && !safeUrl(l.url))) toast("קישור שלא מתחיל ב-https לא נשמר");
@@ -927,8 +950,9 @@ function infoHtml() {
   if (M.upcoming.length) h += `<h2 class="sec">תשלומים קרובים <small class="num">${M.upcoming.length}</small></h2><div class="list">${M.upcoming.slice(0, 8).map(({ v, p }) => `<div class="prow${p.due && p.due < T ? " late" : ""}" data-vid="${esc(v.id)}" data-pid="${esc(p.id)}"><button class="ck" data-paynow aria-label="סמן כשולם: ${esc(v.name)}"><span></span></button><button class="pmain" data-vopen><b class="num">${money(p.amount)}</b><span>${esc(v.name)}${p.label ? " · " + esc(p.label) : ""}</span></button><span class="tag num${p.due && p.due < T ? " late" : ""}">${p.due ? esc(fmtD(p.due)) : "בלי תאריך"}</span></div>`).join("")}</div>`;
   const V = S.vendors || [], bySec = SEC.map(([k, n]) => [k, n, V.filter(v => (SN[v.section] ? v.section : "other") === k)]).filter(([, , g]) => g.length);
   h += `<h2 class="sec">ספקים <small class="num">${V.length}</small></h2>`;
-  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh vghc"><span>${esc(n)}</span>${g.filter(v => v.status !== "dropped").length > 1 ? `<button class="chip cmpb" data-cmp="${k}">${IC.sort}השוואה זה מול זה</button>` : ""}</div>${g.sort((x, y) => (x.status === "closed" ? 0 : x.status === "dropped" ? 2 : 1) - (y.status === "closed" ? 0 : y.status === "dropped" ? 2 : 1) || (num(x.price) ?? 1e12) - (num(y.price) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
+  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh vghc"><span>${esc(n)}</span>${g.filter(v => v.status !== "dropped").length > 1 ? `<button class="chip cmpb" data-cmp="${k}">${IC.sort}השוואה זה מול זה</button>` : ""}</div>${g.sort((x, y) => (x.status === "closed" ? 0 : x.status === "dropped" ? 2 : 1) - (y.status === "closed" ? 0 : y.status === "dropped" ? 2 : 1) || (finalPrice(x) ?? 1e12) - (finalPrice(y) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
       return `<div class="icard vcard${v.status === "dropped" ? " drop" : ""}" data-vid="${esc(v.id)}"><button class="ih" data-vopen><span>${esc(v.name || "בלי שם")}</span><span class="tag vs-${esc(v.status || "quote")}">${esc(VS[v.status] || VS.quote)}</span></button>
+        ${v.phone ? `<div class="vquick"><a class="btn sec" href="tel:${esc(String(v.phone).replace(/[^\d+]/g, ""))}">${IC.phone || IC.chat}שיחה</a>${waNum(v.phone) ? `<a class="btn sec" href="https://wa.me/${waNum(v.phone)}" target="_blank" rel="noopener">${IC.chat}וואטסאפ</a>` : ""}${validTag(v)}</div>` : validTag(v) ? `<div class="vquick">${validTag(v)}</div>` : ""}
         ${num(v.price) != null ? `<div class="irow"><span class="il">מחיר</span><b class="num">${money(finalPrice(v))}${num(v.distFee) ? ` <small class="il">כולל ${money(v.distFee)} מרחק</small>` : ""}${typeof v.vat === "boolean" ? ` <small class="il">${v.vat ? "כולל מע\"מ" : "לפני מע\"מ"}</small>` : ""}${ps.length ? ` <small class="il">· שולם ${money(pd)}</small>` : ""}</b></div>` : ""}
         ${v.avail && v.avail !== "unknown" ? `<div class="irow"><span class="il">בתאריך</span><b><span class="tag av-${esc(v.avail)}">${esc(AV[v.avail])}</span>${v.availNote ? " " + esc(v.availNote) : ""}</b></div>` : ""}
         ${v.contact ? `<div class="irow"><span class="il">איש קשר</span><b>${esc(v.contact)}</b></div>` : ""}
@@ -937,7 +961,8 @@ function infoHtml() {
         ${(v.links || []).filter(l => safeUrl(l.url)).length ? `<div class="irow"><span class="il">קישורים</span><span class="links">${v.links.filter(l => safeUrl(l.url)).map(l => `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${IC.link}${esc(l.label || "קישור")}</a>`).join("")}</span></div>` : ""}
         ${v.email ? `<div class="irow"><span class="il">מייל</span><a class="num" dir="ltr" href="mailto:${esc(v.email)}">${esc(v.email)}</a></div>` : ""}
         ${v.incl ? `<div class="irow"><span class="il">מה כלול</span><b>${esc(v.incl)}</b></div>` : ""}
-        ${v.note ? `<div class="irow"><span class="il">הערות</span><b>${linkify(v.note)}</b></div>` : ""}</div>`; }).join("")}</div>`).join("") : `<p class="empty">עוד אין ספקים. מוסיפים כאן, או מתוך משימות ההשוואה${isW() ? " במחברת" : ""}.</p>`;
+        ${v.note ? `<div class="irow"><span class="il">הערות</span><b>${linkify(v.note)}</b></div>` : ""}
+        ${v.status === "closed" ? payBlock(v) : ""}</div>`; }).join("")}</div>`).join("") : `<p class="empty">עוד אין ספקים. מוסיפים כאן, או מתוך משימות ההשוואה${isW() ? " במחברת" : ""}.</p>`;
   h += `<button class="btn sec wide" id="vadd" style="margin-top:12px">${IC.plus}הוספת ספק</button>`;
   if (groups.length) h += `<h2 class="sec">אנשי קשר ופרטים</h2>` + groups.map(([sn, g]) => `<div class="vgroup"><div class="vgh">${esc(sn)}</div>${g.map(i => { const A = askOf(i), v = ansOf(i);
     const lines = A.f.filter(([k]) => v[k]).map(([k, l, t]) => `<div class="irow"><span class="il">${esc(l)}</span>${t === "p" ? `<span class="iph"><a class="num" href="tel:${esc(String(v[k]).replace(/[^\d+]/g, ""))}">${esc(v[k])}</a>${waNum(v[k]) ? `<a class="ibtn sm" href="https://wa.me/${waNum(v[k])}" target="_blank" rel="noopener" aria-label="וואטסאפ ל${esc(l)}">${IC.chat}</a>` : ""}</span>` : `<b class="${t === "m" || t === "d" || t === "h" ? "num" : ""}">${k === "note" ? linkify(v[k]) : esc(fmtAns(t, v[k]))}</b>`}</div>`).join("");

@@ -77,9 +77,10 @@ function homeHtml() {
   const av = photoSrc(photoOf("profile"));
   const ring = `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--soft)" stroke-width="3"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct / 100 * 150.8).toFixed(1)} 151" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="var(--ink2)" font-family="Heebo">${pct}%</text></svg>`;
   h += `<section class="hsec first">${head("01", "הפרופיל שלכם", "", "", "", true)}${stage("profile", `
-    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? esc(fmtLong(W)) : "עוד לא נקבע תאריך"}</small></div></div>
+    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? `${esc(longD(W))}<br>${esc(hebD(W, true))}` : "עוד לא נקבע תאריך"}</small></div></div>
     <div class="fdiv"></div>
-    <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>${isW() ? "מהמחברת בוצע" : "מהמשימות בוצעו"}</span></div></div>`)}</section>`;
+    <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>${isW() ? "מהמחברת בוצע" : "מהמשימות בוצעו"}</span></div></div>
+    ${nextTwo()}${secProgress()}`)}</section>`;
 
   // 02 budget
   const m = moneyStats(), V = (S.vendors || []).filter(v => v.status === "closed" && num(v.price));
@@ -117,6 +118,27 @@ function homeHtml() {
   return h;
 }
 
+// the next thing to decide and the next payment: one line each
+function nextTwo() {
+  const T = today(), open = S.items.filter(i => !i.done && okEv(i));
+  const dec = open.filter(i => stOf(i) === "decide" || (cmpOf(i) && !vendorsFor(i).some(v => v.status === "closed"))).sort((a, b) => (a.due || "9") < (b.due || "9") ? -1 : 1)[0];
+  const pay = moneyStats().upcoming[0];
+  const line = (lbl, main, sub, go) => `<button class="nxt" data-go="${go}"><span class="nl">${lbl}</span><span class="nm">${main}</span>${sub ? `<span class="ns num">${sub}</span>` : ""}</button>`;
+  return `<div class="fdiv"></div><div class="nxts">${line("ההחלטה הבאה", dec ? esc(dec.title) : "אין החלטות פתוחות", dec && dec.due ? esc(fmtD(dec.due)) + (dec.due < T ? " · באיחור" : "") : "", "today")}
+    ${line("התשלום הבא", pay ? `${money(pay.p.amount)} ל${esc(pay.v.name)}` : "אין תשלומים פתוחים", pay ? [pay.p.due ? esc(fmtD(pay.p.due)) : "", pay.p.note ? esc(pay.p.note) : ""].filter(Boolean).join(" · ") : "", "info")}</div>`;
+}
+// where each big subject stands: closed, comparing, a quote, asked, or not started
+const KEY_SECS = ["venue", "music", "photo", "dress", "chuppah", "invite"];
+function secProgress() {
+  const V = S.vendors || [];
+  const rows = KEY_SECS.map(k => {
+    const vs = V.filter(v => v.section === k && v.status !== "dropped"), cl = vs.find(v => v.status === "closed"), q = vs.filter(v => num(v.price) != null || v.status === "quote" || v.status === "met");
+    const its = S.items.filter(i => i.section === k), dn = its.filter(i => i.done).length;
+    const [st, cls, pct] = cl ? ["סגור: " + cl.name, "ok", 100] : q.length > 1 ? ["בהשוואה, " + q.length + " הצעות", "cmp", 60] : q.length ? ["הצעה אחת", "cmp", 40] : vs.length ? ["פנינו", "go", 20] : dn ? ["בתהליך", "go", Math.round(dn / its.length * 100)] : ["עוד לא התחלנו", "no", 0];
+    return `<div class="sp ${cls}"><span class="sn">${esc(SN[k] || k)}</span><span class="ss">${esc(st)}</span><span class="cbar"><i style="width:${pct}%"></i></span></div>`;
+  }).join("");
+  return `<div class="fdiv"></div><div class="sps">${rows}</div>`;
+}
 function calCard(L) {
   const T = today(), base = parse(T); base.setDate(1); base.setMonth(base.getMonth() + (S.calM || 0));
   const y = base.getFullYear(), mo = base.getMonth(), first = new Date(y, mo, 1).getDay(), dim = new Date(y, mo + 1, 0).getDate(), prevDim = new Date(y, mo, 0).getDate();
