@@ -60,10 +60,12 @@ async function uploadPhoto(file, place) {
 }
 
 /* ---------- the home screen ---------- */
-function stage(place, card, open) {
+// every card opens on a tap to show more, and closes on another tap
+const hx = place => !!(S.hx || {})[place];
+function stage(place, card, open = true) {
   const d = photoOf(place), full = photoUrl(d), u = full || (d && d.thumb);
   return `<div class="stage"><div class="photo${u ? " has" : ""}">${u ? `<img src="${u}" alt=""${full ? "" : ' class="blur"'}><button class="ph-edit" data-ph="${place}" aria-label="החלפת התמונה">${HIC.cam}</button>`
-    : `${RINGS("ph-art")}${d && (S.purl || {})[d.id] === "x" ? `<button class="ph-add" data-phr="${esc(d.id)}">${HIC.cam}התמונה לא נטענה. לנסות שוב</button>` : `<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען את התמונה..." : "הוספת תמונה"}</button>`}`}</div><div class="float${open ? " pfx" : ""}"${open ? ` data-pfx role="button" tabindex="0" aria-expanded="${!!S.pfOpen}" aria-label="פרטים: ההחלטה הבאה, התשלום הבא ומצב לפי נושא"` : ""}>${card}</div></div>`;
+    : `${RINGS("ph-art")}${d && (S.purl || {})[d.id] === "x" ? `<button class="ph-add" data-phr="${esc(d.id)}">${HIC.cam}התמונה לא נטענה. לנסות שוב</button>` : `<button class="ph-add" data-ph="${place}">${HIC.cam}${d ? "טוען את התמונה..." : "הוספת תמונה"}</button>`}`}</div><div class="float${open ? " pfx" : ""}${hx(place) ? " open" : ""}"${open ? ` data-pfx="${place}" role="button" tabindex="0" aria-expanded="${hx(place)}"` : ""}>${card}</div></div>`;
 }
 const head = (n, title, sub, go, goTo, small) => `<div class="hh${small ? " sm" : ""}"><h2 class="sec" style="margin:0">${esc(title)}</h2><span class="hn num">${n}</span>${sub ? `<p>${esc(sub)}</p>` : ""}</div>
   ${go ? `<button class="hgo" data-go="${goTo}">${esc(go)}${HIC.arrow}</button>` : ""}`;
@@ -77,10 +79,10 @@ function homeHtml() {
   const av = photoSrc(photoOf("profile"));
   const ring = `<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24" fill="none" stroke="var(--soft)" stroke-width="3"/><circle cx="28" cy="28" r="24" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(pct / 100 * 150.8).toFixed(1)} 151" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" fill="var(--ink2)" font-family="Heebo">${pct}%</text></svg>`;
   h += `<section class="hsec first">${head("01", "הפרופיל שלכם", "", "", "", true)}${stage("profile", `
-    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? (S.pfOpen ? `${esc(longD(W))}<br>${esc(hebD(W, true))}` : esc(fmtLong(W))) : "עוד לא נקבע תאריך"}</small></div></div>
+    <div class="pf"><span class="av">${av ? `<img src="${av}" alt="">` : `<span>${esc(P.me[0] || "")}${esc(P.wife[0] || "")}</span>`}</span><div><b>${esc(P.me)} ו${esc(P.wife)}</b><small>${W ? (hx("profile") ? `${esc(longD(W))}<br>${esc(hebD(W, true))}` : esc(fmtLong(W))) : "עוד לא נקבע תאריך"}</small></div></div>
     <div class="fdiv"></div>
     <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>${isW() ? "מהמחברת בוצע" : "מהמשימות בוצעו"}</span></div></div>
-    ${S.pfOpen ? nextTwo() + secProgress() : ""}`, true)}</section>`;
+    ${hx("profile") ? nextTwo() + secProgress() : ""}`)}</section>`;
 
   // 02 budget
   const m = moneyStats(), V = (S.vendors || []).filter(v => v.status === "closed" && num(v.price));
@@ -94,27 +96,28 @@ function homeHtml() {
     ${top.length ? `<div class="stack" aria-hidden="true">${top.map(([, n], k) => `<i style="flex:${n};background:${COL[k]}"></i>`).join("")}</div>
       <div>${top.map(([name, n], k) => `<div class="brow"><span class="d" style="background:${COL[k]}"></span><span>${esc(name)}</span><span class="p num">${Math.round(n / tot * 100)}%</span></div>`).join("")}</div>`
     : `<div class="fdiv"></div><p class="blabel" style="margin:0">כשסוגרים ספק עם מחיר, הוא מופיע כאן עם החלק שלו מהתקציב.</p>`}
+    ${hx("budget") ? budgetMore(m) : ""}
     ${m.budget != null && m.committed ? `<div class="fdiv" style="margin-bottom:10px"></div><div class="brow" style="border:0"><span>סגרתם</span><span class="p num" style="margin-inline-start:auto">${money(m.committed)} מתוך ${money(m.budget)}</span></div>` : ""}`)}</section>`;
 
   // 03 calendar
   h += `<section class="hsec">${head("03", "יומן", "כל המשימות והתאריכים, במקום אחד.", "למשימות שלי", "today")}${stage("cal", calCard(L))}</section>`;
 
   // 04 the wedding day, one for each of us
-  const hk = S.homeFor || (isW() ? "wife" : "me"), DD = dayFor(hk), tl = x => `<div class="hday"><span class="num">${esc(x.time || "")}</span><span class="hdot${forOf(x) !== "both" ? " d-" + forOf(x) : ""}" aria-hidden="true"></span><span>${esc(x.what || "")}</span></div>`;
+  const hk = S.homeFor || (isW() ? "wife" : "me"), DD = dayFor(hk), tl = x => `<div class="hday"><span class="num">${esc(x.time || "")}</span><span class="hdot${forOf(x) !== "both" ? " d-" + forOf(x) : ""}" aria-hidden="true"></span><span>${esc(x.what || "")}${hx("day") && (x.place || x.who) ? `<small class="hsub">${esc([x.place, x.who, x.phone].filter(Boolean).join(" · "))}</small>` : ""}</span></div>`;
   h += `<section class="hsec">${head("04", "יום החתונה", "הלו\"ז של כל אחד מכם, מהבוקר ועד החופה.", "ללו\"ז המלא", "day")}${stage("day", `
     <div class="seg hseg" role="group" aria-label="של מי">${[["me", P.me], ["wife", P.wife]].map(([key, n]) => `<button class="chip${hk === key ? " on" : ""}" data-hdf="${key}" aria-pressed="${hk === key}">היום של ${esc(n)}</button>`).join("")}</div>
     <div class="fdiv" style="margin-top:12px"></div>
-    ${DD.length ? `<div class="hdays">${DD.slice(0, 10).map(tl).join("")}</div>${DD.length > 10 ? `<div class="blabel" style="margin-top:8px">ועוד ${DD.length - 10} שלבים</div>` : ""}` : `<div class="blabel">עוד אין לו"ז ליום החתונה. ב"ללו"ז המלא" אפשר להתחיל מלו"ז לדוגמה עם היום של כל אחד.</div>`}`)}</section>`;
+    ${DD.length ? `<div class="hdays">${(hx("day") ? DD : DD.slice(0, 6)).map(tl).join("")}</div>${!hx("day") && DD.length > 6 ? `<div class="blabel" style="margin-top:8px">ועוד ${DD.length - 6} שלבים. לחיצה מראה הכל</div>` : ""}` : `<div class="blabel">עוד אין לו"ז ליום החתונה. ב"ללו"ז המלא" אפשר להתחיל מלו"ז לדוגמה עם היום של כל אחד.</div>`}`)}</section>`;
 
   // 05 guests
   const st = guestStats();
   h += `<section class="hsec">${head("05", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
     <div class="yn"><div><small>כן</small><span class="big num">${st.yes}</span></div><span class="sep"></span><div><small>לא</small><span class="big num">${st.no}</span></div></div>
-    <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>`
+    <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>${hx("guests") ? guestsMore() : ""}`
     : `<div class="big" style="font-size:30px">עוד אין מוזמנים</div><div class="fdiv"></div><div class="blabel">מוסיפים מהטלפון או מדביקים רשימה, ואישורי ההגעה נספרים כאן.</div>`)}</section>`;
 
   // 06 seating
-  h += `<section class="hsec">${head("06", "סידור שולחנות", "מי יושב ליד מי.", "להושבה", "seat")}${stage("seat", seatCard())}</section>`;
+  h += `<section class="hsec">${head("06", "סידור שולחנות", "מי יושב ליד מי.", "להושבה", "seat")}${stage("seat", seatCard() + (hx("seat") ? seatMore() : ""))}</section>`;
   return h;
 }
 
@@ -149,7 +152,7 @@ function calCard(L) {
   for (let d = 1; d <= dim; d++) { const k = key(d), tap = dues.has(k) || k === S.board.wedding, tag = tap ? "button" : "span";
     cells += `<${tag} class="dd num${k === T ? " td" : ""}${dues.has(k) ? " has" : ""}${k === S.board.wedding ? " wd" : ""}${k === S.calDay ? " sel" : ""}"${tap ? ` data-cd="${k}" aria-pressed="${k === S.calDay}"` : ""}${k === S.board.wedding ? ' aria-label="יום החתונה"' : ""}><b>${d}</b></${tag}>`; }
   const tail = (7 - (first + dim) % 7) % 7; for (let k = 1; k <= tail; k++) cells += `<span class="dd out num">${k}</span>`;
-  const up = L.filter(i => !i.done && i.due && i.due >= T).sort((a, b) => (a.due + (a.time || "99")) < (b.due + (b.time || "99")) ? -1 : 1).slice(0, 2);
+  const up = L.filter(i => !i.done && i.due && i.due >= T).sort((a, b) => (a.due + (a.time || "99")) < (b.due + (b.time || "99")) ? -1 : 1).slice(0, hx("cal") ? 8 : 2);
   const when = i => i.due === T ? (i.time || "היום") : i.due === addDays(T, 1) ? (i.time ? "מחר " + i.time : "מחר") : new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "numeric" }).format(parse(i.due));
   return `<div class="cdn" style="align-items:center"><div class="calh">${esc(new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric" }).format(base))}</div>
       <span style="display:flex"><button class="ibtn" data-cm="-1" aria-label="החודש הקודם">${HIC.prev}</button><button class="ibtn" data-cm="1" aria-label="החודש הבא">${HIC.next}</button></span></div>
@@ -157,6 +160,26 @@ function calCard(L) {
     ${S.calDay ? dayList(L) : `<div class="nexts">${up.length ? up.map(i => `<button class="next" data-ci="${esc(i.id)}"><span class="num">${esc(when(i))}</span><span>${esc(i.title)}</span></button>`).join("") : `<div class="blabel">אין משימות עם תאריך קדימה</div>`}</div>`}`;
 }
 
+// what opens under each card
+function budgetMore(m) {
+  const V = (S.vendors || []).filter(v => v.status === "closed");
+  const rows = V.map(v => { const fp = finalPrice(v) || 0, pd = paysOf(v).filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
+    return `<div class="mrow"><span>${esc(v.name || "")}<small>${esc(SN[v.section] || "")}</small></span><span class="num">${money(fp)}<small>${fp - pd > 0 ? "נשאר " + money(fp - pd) : "שולם הכל"}</small></span></div>`; }).join("");
+  const up = m.upcoming.slice(0, 3).map(({ v, p }) => `<div class="mrow"><span>${esc(p.label || "תשלום")} ל${esc(v.name || "")}<small>${esc([p.due ? fmtD(p.due) : "", p.note || ""].filter(Boolean).join(" · "))}</small></span><span class="num">${money(p.amount)}</span></div>`).join("");
+  return `<div class="fdiv"></div><div class="more">${rows ? `<b class="mh">הספקים שסגרנו</b>${rows}` : `<div class="blabel">עוד לא נסגר אף ספק.</div>`}${up ? `<b class="mh">התשלומים הבאים</b>${up}` : ""}<div class="mrow tot"><span>שולם עד עכשיו</span><span class="num">${money(m.paid)}</span></div></div>`;
+}
+function guestsMore() {
+  const G = guestsAll(), groups = {};
+  G.forEach(g => { const k = (g.group || "").trim() || "בלי קבוצה"; const o = groups[k] = groups[k] || { n: 0, yes: 0 }; o.n += gN(g); if (g.rsvp === "yes") o.yes += gN(g); });
+  const rows = Object.entries(groups).sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `<div class="mrow"><span>${esc(k)}</span><span class="num">${o.yes ? `${o.yes} מגיעים מתוך ${o.n}` : o.n}</span></div>`).join("");
+  const pend = G.filter(g => !g.rsvp || g.rsvp === "pending" || g.rsvp === "maybe").map(g => g.name).filter(Boolean);
+  return `<div class="fdiv"></div><div class="more"><b class="mh">לפי קבוצה</b>${rows}${pend.length ? `<b class="mh">עוד לא ענו</b><p class="names">${esc(pend.slice(0, 14).join(", "))}${pend.length > 14 ? ` ועוד ${pend.length - 14}` : ""}</p>` : ""}</div>`;
+}
+function seatMore() {
+  const T = tablesAll(); if (!T.length) return "";
+  return `<div class="fdiv"></div><div class="more">${T.map(t => { const here = guestsAll().filter(g => g.table === t.id && g.rsvp !== "no"), load = here.reduce((s, g) => s + gN(g), 0);
+    return `<div class="mrow${num(t.size) && load > num(t.size) ? " over" : ""}"><span>${esc(t.name || "שולחן")}<small>${esc(here.slice(0, 4).map(g => g.name).join(", "))}${here.length > 4 ? " ועוד " + (here.length - 4) : ""}</small></span><span class="num">${load}/${num(t.size) || "?"}</span></div>`; }).join("")}</div>`;
+}
 // a tapped day in the calendar: what is on it, each one opens
 function dayList(L) {
   const k = S.calDay, its = L.filter(i => i.due === k).sort((a, b) => (a.done - b.done) || ((a.time || "99") < (b.time || "99") ? -1 : 1));
@@ -200,7 +223,7 @@ function homeClick(e) {
   const pr = hit("[data-phr]"); if (pr) { delete S.purl[pr.dataset.phr]; draw(); return true; }
   const ph = hit("[data-ph]"); if (ph) { if (wait()) return true; S.phPlace = ph.dataset.ph; const f = $("#ph_f"); f && f.click(); return true; }
   const hd = hit("[data-hdf]"); if (hd) { S.homeFor = hd.dataset.hdf; draw(); return true; }
-  if (!hit("button,a,input") && hit("[data-pfx]")) { S.pfOpen = !S.pfOpen; draw(); return true; }
+  const px = !hit("button,a,input") && hit("[data-pfx]"); if (px) { S.hx = S.hx || {}; S.hx[px.dataset.pfx] = !S.hx[px.dataset.pfx]; draw(); return true; }
   const cd = hit("[data-cd]"); if (cd) { S.calDay = S.calDay === cd.dataset.cd ? null : cd.dataset.cd; draw(); return true; }
   const ci = hit("[data-ci]"); if (ci) { const it = S.items.find(x => x.id === ci.dataset.ci); if (it) editItem(it); return true; }
   const cm = hit("[data-cm]"); if (cm) { S.calM = (S.calM || 0) + Number(cm.dataset.cm); S.calDay = null; draw(); return true; }
