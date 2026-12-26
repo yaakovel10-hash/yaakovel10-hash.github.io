@@ -63,11 +63,11 @@ const grpOf = g => String(g.group || "").trim();
 const RSHORT = { pending: "?", yes: "מגיע", maybe: "אולי", no: "לא" };
 const SIDES = [["me", "צד " + "יעקב"], ["wife", "צד חושן"], ["both", "משותף"]];
 // a chip counts people, like the totals: a family of 5 is 5, not 1
-const ppl = L => L.reduce((n, g) => n + gN(g), 0);
+const headN = L => L.reduce((n, g) => n + gN(g), 0);
 function guestList(G) {
   const gn = groupsAll(); let gg = S.gg || "all"; if (gg !== "all" && gg !== "none" && !gn.includes(gg)) gg = S.gg = "all";
   S.gset = S.gset || new Set();
-  let h = `<div class="who gchips" role="group" aria-label="קבוצות">${[["all", "כולם", ppl(G)], ...gn.map(n => [n, n, ppl(G.filter(g => grpOf(g) === n))]), ["none", "בלי קבוצה", ppl(G.filter(g => !grpOf(g)))]].filter(([k, , c]) => k === "all" || c).map(([k, n, c]) => `<button class="chip${gg === k ? " on" : ""}" data-gg="${esc(k)}" aria-pressed="${gg === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>
+  let h = `<div class="who gchips" role="group" aria-label="קבוצות">${[["all", "כולם", headN(G)], ...gn.map(n => [n, n, headN(G.filter(g => grpOf(g) === n))]), ["none", "בלי קבוצה", headN(G.filter(g => !grpOf(g)))]].filter(([k, , c]) => k === "all" || c).map(([k, n, c]) => `<button class="chip${gg === k ? " on" : ""}" data-gg="${esc(k)}" aria-pressed="${gg === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>
     <p class="hint" style="margin:6px 4px 0">לחיצה ארוכה על מוזמן מתחילה סימון של כמה מוזמנים, כדי לשייך אותם לקבוצה</p>`;
   const L = G.filter(g => gg === "all" || (gg === "none" ? !grpOf(g) : grpOf(g) === gg)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "he"));
   const sum = k => L.filter(g => (RSVP[g.rsvp] ? g.rsvp : "pending") === k || (k === "pending" && g.rsvp === "maybe")).reduce((n, g) => n + gN(g), 0);
