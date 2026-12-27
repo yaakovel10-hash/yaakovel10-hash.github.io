@@ -65,14 +65,16 @@ const SIDES = [["me", "צד " + "יעקב"], ["wife", "צד חושן"], ["both",
 // a chip counts people, like the totals: a family of 5 is 5, not 1
 const headN = L => L.reduce((n, g) => n + gN(g), 0);
 function guestList(G) {
-  const gn = groupsAll(); let gg = S.gg || "all"; if (gg !== "all" && gg !== "none" && !gn.includes(gg)) gg = S.gg = "all";
+  const gn = groupsAll(); let gg = S.gg || "all"; if (!["all", "none", "side:me", "side:wife"].includes(gg) && !gn.includes(gg)) gg = S.gg = "all";
+  const bySide = k => G.filter(g => g.side === k);
   S.gset = S.gset || new Set();
-  let h = `<div class="who gchips" role="group" aria-label="קבוצות">${[["all", "כולם", headN(G)], ...gn.map(n => [n, n, headN(G.filter(g => grpOf(g) === n))]), ["none", "בלי קבוצה", headN(G.filter(g => !grpOf(g)))]].filter(([k, , c]) => k === "all" || c).map(([k, n, c]) => `<button class="chip${gg === k ? " on" : ""}" data-gg="${esc(k)}" aria-pressed="${gg === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>
-    <p class="hint" style="margin:6px 4px 0">לחיצה ארוכה על מוזמן מתחילה סימון של כמה מוזמנים, כדי לשייך אותם לקבוצה</p>`;
-  const L = G.filter(g => gg === "all" || (gg === "none" ? !grpOf(g) : grpOf(g) === gg)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "he"));
+  let h = `<div class="who gchips" role="group" aria-label="קבוצות">${[["all", "כולם", headN(G)], ["side:me", "צד חתן", headN(bySide("me"))], ["side:wife", "צד כלה", headN(bySide("wife"))], ...gn.map(n => [n, n, headN(G.filter(g => grpOf(g) === n))]), ["none", "בלי קבוצה", headN(G.filter(g => !grpOf(g)))]].filter(([k, , c]) => k === "all" || k.startsWith("side:") || c).map(([k, n, c]) => `<button class="chip${gg === k ? " on" : ""}" data-gg="${esc(k)}" aria-pressed="${gg === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>
+    <p class="hint" style="margin:6px 4px 0">לחיצה ארוכה על מוזמן מתחילה סימון של כמה מוזמנים, כדי לשייך אותם לקבוצה או לצד חתן או כלה</p>`;
+  const L = G.filter(g => gg === "all" || (gg.startsWith("side:") ? g.side === gg.slice(5) : gg === "none" ? !grpOf(g) : grpOf(g) === gg)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "he"));
   const sum = k => L.filter(g => (RSVP[g.rsvp] ? g.rsvp : "pending") === k || (k === "pending" && g.rsvp === "maybe")).reduce((n, g) => n + gN(g), 0);
   h += `<div class="gsum"><div><b class="num">${sum("yes")}</b><small>מגיעים</small></div><div><b class="num">${sum("pending")}</b><small>ממתינים</small></div><div><b class="num">${sum("no")}</b><small>לא מגיעים</small></div></div>`;
-  SIDES.forEach(([k, name]) => { const part = L.filter(g => (k === "both" ? !["me", "wife"].includes(g.side) : g.side === k)); if (!part.length) return;
+  if (gg.startsWith("side:")) h += L.length ? `<div class="vgh" style="margin-top:18px">${gg === "side:me" ? "צד חתן" : "צד כלה"} <small class="num">${headN(L)}</small></div><div class="list glist">${L.map(gcard).join("")}</div>` : `<p class="empty" style="margin-top:14px">עוד אין כאן אורחים. מסמנים אורחים בלחיצה ארוכה ומשייכים ל${gg === "side:me" ? "צד חתן" : "צד כלה"}.</p>`;
+  else SIDES.forEach(([k, name]) => { const part = L.filter(g => (k === "both" ? !["me", "wife"].includes(g.side) : g.side === k)); if (!part.length) return;
     h += `<div class="vgh" style="margin-top:18px">המוזמנים ${k === "both" ? "המשותפים" : "של " + (k === "me" ? P.me : P.wife)} <small class="num">${part.reduce((n, g) => n + gN(g), 0)}</small></div><div class="list glist">${part.map(gcard).join("")}</div>`; });
   if (S.gsel) h += selBar(L);
   return h;
@@ -81,7 +83,7 @@ function gcard(g) {
   const st = RSVP[g.rsvp] ? g.rsvp : "pending", on = S.gset.has(g.id);
   return `<div class="gc g-${st}${on ? " sel" : ""}" data-gid="${esc(g.id)}"${S.gsel ? ` role="checkbox" aria-checked="${on}" tabindex="0"` : ""}>
     <button class="gst" data-gst aria-label="אישור הגעה של ${esc(g.name)}: ${esc(RSVP[st])}. לחיצה משנה"><span>${RSHORT[st]}</span></button>
-    <div class="gb"><b>${esc(g.name || "בלי שם")}</b><span class="meta">${grpOf(g) ? `<span class="tag grp">${esc(grpOf(g))}</span>` : ""}<span class="tag">${esc(sideName(g.side))}</span>${gN(g) > 1 ? `<span class="tag num">${gN(g)} אנשים</span>` : ""}${g.phone ? `<span class="tag num" dir="ltr">${esc(g.phone)}</span>` : ""}</span></div>
+    <div class="gb"><b>${esc(g.name || "בלי שם")}</b><span class="meta">${grpOf(g) ? `<span class="tag grp">${esc(grpOf(g))}</span>` : ""}${gN(g) > 1 ? `<span class="tag num">${gN(g)} אנשים</span>` : ""}${g.phone ? `<span class="tag num" dir="ltr">${esc(g.phone)}</span>` : ""}</span></div>
     <button class="ibtn" data-gedit aria-label="עריכת ${esc(g.name)}">${IC.edit}</button></div>`;
 }
 function selBar(L) {
@@ -89,6 +91,7 @@ function selBar(L) {
   return `<div id="gsel" role="region" aria-label="סימון מוזמנים"><div class="gsel-top"><b class="num">נבחרו ${n}</b><span class="acts" style="margin:0"><button class="btn sec" id="gs_all">${L.length && L.every(g => S.gset.has(g.id)) ? "בטל הכל" : "סמן הכל"}</button><button class="btn sec" id="gs_x">ביטול</button></span></div>
     ${groupsAll().length ? `<div class="who" style="margin:0">${groupsAll().map(x => `<button class="chip${typed === x ? " on" : ""}" data-sg="${esc(x)}" aria-pressed="${typed === x}">${esc(x)}</button>`).join("")}</div>` : ""}
     <div class="gsel-row"><input class="inp" id="gs_g" list="gs_gl" placeholder="בחר קבוצה או כתוב חדשה" aria-label="שם הקבוצה" value="${esc(typed)}" autocomplete="off"><datalist id="gs_gl">${groupsAll().map(x => `<option value="${esc(x)}">`).join("")}</datalist><button class="btn" id="gs_go"${n ? "" : " disabled"}>שייך</button></div>
+    <div class="gsel-row"><button class="btn sec" id="gs_me"${n ? "" : " disabled"} style="flex:1">לצד חתן</button><button class="btn sec" id="gs_wife"${n ? "" : " disabled"} style="flex:1">לצד כלה</button></div>
     <button class="btn quiet" id="gs_clr"${n ? "" : " disabled"}>הסר קבוצה מהמסומנים</button></div>`;
 }
 function exitSel() { S.gsel = false; S.gset = new Set(); S.gsg = ""; draw(); }
@@ -204,6 +207,7 @@ function eventClick(e) {
   if (hit("#gs_all")) { const L = $$(".gc[data-gid]").map(c => c.dataset.gid), all = L.every(id => S.gset.has(id)); L.forEach(id => all ? S.gset.delete(id) : S.gset.add(id)); draw(); return true; }
   if (hit("#gs_go")) { const n = (($("#gs_g") || {}).value || "").trim().slice(0, 40); if (!n) { toast("בחר קבוצה או כתוב שם"); $("#gs_g").focus(); return true; } assignGroup(n); return true; }
   if (hit("#gs_clr")) { assignGroup(""); return true; }
+  const gsd = hit("#gs_me") || hit("#gs_wife"); if (gsd) { const side = gsd.id === "gs_me" ? "me" : "wife", ids = [...S.gset]; if (ids.length) { DB.updGuests(S.bid, ids.map(id => [id, { side }])); toast(`${ids.length} מוזמנים שויכו ל${side === "me" ? "צד חתן" : "צד כלה"}`); exitSel(); } return true; }
   if (hit("#t_add")) { const T = tablesAll(); saveTables([...T, { id: rnd(6), name: "שולחן " + (T.length + 1), size: 12 }]); return true; }
   if (hit("#t_many")) { manyTables(); return true; }
   const tc = hit("[data-tid]"); if (tc) { const tb = tablesAll().find(x => x.id === tc.dataset.tid); if (tb) editTable(tb); return true; }
