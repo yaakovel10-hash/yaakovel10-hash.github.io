@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "49";
+const VERSION = "51";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -1120,6 +1120,9 @@ async function enablePush() {
 }
 
 /* ---------- start ---------- */
+// every opening starts at the top of the home screen
+try { history.scrollRestoration = "manual"; } catch (_) {}
+addEventListener("pageshow", () => window.scrollTo(0, 0));
 /* updates come by themselves: on every open and every return to the app, a tiny file says which version is out.
    If it is newer, the app reloads at once, unless something is being typed or a window is open; then it waits for that to close. */
 const busy = () => !!$(".sheet") || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.value);

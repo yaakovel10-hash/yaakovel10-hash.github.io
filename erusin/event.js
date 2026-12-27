@@ -46,7 +46,7 @@ function guestsHtml() {
   const st = guestStats(), G = guestsAll(), f = S.gf || "all";
   const expect = st.yes + st.maybe + st.pending, pct = st.commit ? Math.min(100, Math.round(st.yes / st.commit * 100)) : 0;
   let h = `<div class="ibox money"><div class="mgrid"><div><span class="il">מוזמנים</span><b class="num">${st.invited}</b></div><div><span class="il">אישרו הגעה</span><b class="num">${st.yes}</b></div><div><span class="il">לא ענו או אולי</span><b class="num">${st.pending + st.maybe}</b></div><div><span class="il">לא מגיעים</span><b class="num">${st.no}</b></div></div>
-    <div class="irow"><span class="il">התחייבות לאולם</span><button class="mbtn num" id="g_commit">${st.commit ? st.commit + " איש" : "קביעה"}${IC.edit}</button></div>
+    <div class="irow"><span class="il">התחייבות לאולם</span><button class="mbtn num" id="g_commit">${st.commit ? st.commit + " מוזמנים" : "קביעה"}${IC.edit}</button></div>
     ${st.commit ? `<div class="bar2" aria-hidden="true"><i style="width:${pct}%"></i></div><p class="hint num" style="margin:0 0 6px">${st.yes} אישרו מתוך ${st.commit}${expect > st.commit ? ` · אם כל מי שלא ענה יגיע: ${expect}, יותר מההתחייבות` : expect < st.commit ? ` · גם אם כולם יגיעו: ${expect}, פחות מההתחייבות` : ""}</p>` : ""}
     <p class="hint num" style="margin:0 0 8px">${sideName("me")} ${st.me} · ${sideName("wife")} ${st.wife} · משותף ${st.both}${st.shuttle ? ` · הסעה ${st.shuttle}` : ""}${st.food ? ` · רגישויות אוכל ${st.food}` : ""}</p></div>`;
   h += guestSources().map(i => { const n = srcLines(i).length; return `<div class="ibox" style="margin-top:12px;padding:12px 14px"><b>${n === 1 ? "שורה אחת" : n + " שורות"} שכתבת במשימה "${esc(i.title)}"</b><p class="hint" style="margin:4px 0 8px">אפשר להעביר אותן לרשימת האורחים. לפני השמירה רואים הכל ומתקנים.</p><button class="btn sec" data-gsrc="${esc(i.id)}">העברה לרשימת האורחים</button></div>`; }).join("");
@@ -239,7 +239,7 @@ function editGuest(g) {
   sheet(isNew ? "אורח חדש" : (g.name || "אורח"), sb => {
     sb.innerHTML = `<div class="fld"><label for="gu_n">שם</label><input class="inp" id="gu_n" value="${esc(g.name)}" autocomplete="off"></div>
       <div class="fld"><span class="lb">הגעה</span>${seg("gu_r", RSVP, RSVP[g.rsvp] ? g.rsvp : "pending")}</div>
-      <div class="two"><div class="fld"><label for="gu_c">כמה איש</label><input class="inp num" id="gu_c" inputmode="numeric" value="${gN(g)}"></div><div class="fld"><label for="gu_p">טלפון</label><input class="inp" id="gu_p" type="tel" inputmode="tel" value="${esc(g.phone || "")}" autocomplete="off"></div></div>
+      <div class="two"><div class="fld"><label for="gu_c">כמה מוזמנים</label><input class="inp num" id="gu_c" inputmode="numeric" value="${gN(g)}"></div><div class="fld"><label for="gu_p">טלפון</label><input class="inp" id="gu_p" type="tel" inputmode="tel" value="${esc(g.phone || "")}" autocomplete="off"></div></div>
       <div class="fld"><span class="lb">צד</span>${seg("gu_side", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, g.side || "both")}</div>
       <div class="fld"><label for="gu_g">קבוצה</label><input class="inp" id="gu_g" list="gu_gl" value="${esc(g.group || "")}" placeholder="משפחה, חברים, עבודה, צבא..." autocomplete="off"><datalist id="gu_gl">${groupsAll().map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
       <div class="two"><div class="fld"><label for="gu_f">רגישות באוכל</label><input class="inp" id="gu_f" list="gu_fl" value="${esc(g.food || "")}" autocomplete="off"><datalist id="gu_fl">${FOODS.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
@@ -266,12 +266,21 @@ function editGuest(g) {
 // a list typed or pasted: a line per guest, "name, how many, phone" in any order
 function parseGuestLines(text) {
   let grp = ""; // a line like "משפחה:" is a heading: the names under it get that group
-  return text.split(/\n+/).map(l => l.trim()).filter(Boolean).map(l => {
-    const hd = l.match(/^([^\d:]{1,40}):$/); if (hd) { grp = hd[1].trim(); return null; }
-    const parts = l.split(/[,\t;]+/).map(x => x.trim()).filter(Boolean); let name = [], count = 1, phone = "";
-    parts.forEach(p => { const d = p.replace(/[^\d+]/g, ""); if (d.length >= 9 && /^[\d+\-\s()]+$/.test(p)) phone = p; else if (/^\d{1,2}$/.test(p)) count = +p; else name.push(p); });
-    return { name: name.join(" ").slice(0, 80) || l.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone, group: grp };
-  }).filter(g => g && g.name);
+  // how many: "2", and also "2+" (maybe more) or "1?" (not sure)
+  const cnt = p => { const m = String(p).trim().match(/^(\d{1,2})\s*([?+])?$/); return m ? { n: +m[1], note: m[2] === "+" ? "אולי יותר" : m[2] === "?" ? "לא בטוח כמה" : "" } : null; };
+  return text.split(/\n+/).map(l => l.replace(/\s+$/, "")).filter(l => l.trim()).map(l => {
+    const t = l.trim(), hd = t.match(/^([^\d:]{1,40}):$/); if (hd) { grp = hd[1].trim(); return null; }
+    // a table pasted from a sheet: name, group, how many, in columns (tabs, or two spaces and more)
+    const cols = t.split(/\t| {2,}/).map(x => x.trim()).filter(Boolean);
+    if (cols.length >= 2 && !/[,;]/.test(t)) {
+      let name = cols[0], group = grp, count = 1, phone = "", note = "";
+      cols.slice(1).forEach(c => { const k = cnt(c), d = c.replace(/[^\d+]/g, ""); if (k) { count = k.n; note = k.note; } else if (d.length >= 9 && /^[\d+\-\s()]+$/.test(c)) phone = c; else if (group === grp) group = c; else name += " " + c; });
+      return { name: name.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone, group: group.slice(0, 40), note };
+    }
+    const parts = t.split(/[,\t;]+/).map(x => x.trim()).filter(Boolean); let name = [], count = 1, phone = "", note = "";
+    parts.forEach(p => { const k = cnt(p), d = p.replace(/[^\d+]/g, ""); if (d.length >= 9 && /^[\d+\-\s()]+$/.test(p)) phone = p; else if (k) { count = k.n; note = k.note; } else name.push(p); });
+    return { name: name.join(" ").slice(0, 80) || t.slice(0, 80), count: Math.max(1, Math.min(50, count)), phone, group: grp, note };
+  }).filter(g => g && g.name).map(g => { const q = g.name.match(/^(.*?)\s*\?$/); if (q && q[1]) { g.name = q[1]; g.note = [g.note, "לא בטוח אם מזמינים"].filter(Boolean).join(", "); } return g; });
 }
 function sideGroupFields(sb, side0) {
   return `<div class="fld"><span class="lb">צד</span>${seg("pg_s", { me: sideName("me"), wife: sideName("wife"), both: "משותף" }, side0 || "both")}</div>
@@ -279,16 +288,16 @@ function sideGroupFields(sb, side0) {
 }
 function pasteGuests(pre, side0, srcId) {
   sheet(srcId ? "העברה לרשימת האורחים" : "הדבקת רשימה", sb => {
-    sb.innerHTML = `<div class="fld"><label for="pg_t">שורה לכל אורח. אפשר להוסיף פסיק ואחריו כמה איש וטלפון. שורה שנגמרת בנקודתיים היא שם של קבוצה</label><textarea class="inp" id="pg_t" rows="7" placeholder="משפחת כהן, 4&#10;דני לוי, 2, 050-1234567&#10;רותי"></textarea></div>
+    sb.innerHTML = `<div class="fld"><label for="pg_t">שורה לכל אורח. אפשר להוסיף פסיק ואחריו כמה מוזמנים וטלפון, או להדביק טבלה (שם, קבוצה, כמה). שורה שנגמרת בנקודתיים היא שם של קבוצה</label><textarea class="inp" id="pg_t" rows="7" placeholder="משפחת כהן, 4&#10;דני לוי, 2, 050-1234567&#10;רותי"></textarea></div>
       ${sideGroupFields(sb, side0)}<p class="hint num" id="pg_n" style="margin:0"></p><button class="btn wide" id="pg_save">הוספה</button>`;
     const side = segVal($("#pg_s", sb), side0 || "both");
     if (pre) $("#pg_t", sb).value = pre;
-    $("#pg_t", sb).oninput = () => { const L = parseGuestLines($("#pg_t", sb).value); $("#pg_n", sb).textContent = L.length ? `${L.length} שורות, ${L.reduce((s, g) => s + g.count, 0)} איש` : ""; };
+    $("#pg_t", sb).oninput = () => { const L = parseGuestLines($("#pg_t", sb).value); $("#pg_n", sb).textContent = L.length ? `${L.length} שורות, ${L.reduce((s, g) => s + g.count, 0)} מוזמנים` : ""; };
     $("#pg_save", sb).onclick = () => {
       const L = parseGuestLines($("#pg_t", sb).value); if (!L.length) return toast("הרשימה ריקה");
       if (guestsAll().length + L.length > 1500) return toast("יותר מדי שורות");
       const grp = $("#pg_g", sb).value.trim().slice(0, 40), sd = side(), at = Date.now();
-      DB.addGuests(S.bid, L.map(g => Object.assign(g, { side: sd, group: g.group || grp, rsvp: "pending", shuttle: false, food: "", table: null, note: "", at, by: S.user.uid })));
+      DB.addGuests(S.bid, L.map(g => Object.assign(g, { side: sd, group: g.group || grp, rsvp: "pending", shuttle: false, food: "", table: null, note: g.note || "", at, by: S.user.uid })));
       if (srcId) DB.updItem(S.bid, srcId, { guestsMoved: true });
       closeSheet(); toast(`נוספו ${L.length} אורחים`);
     };

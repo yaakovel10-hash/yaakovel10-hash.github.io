@@ -1,6 +1,6 @@
 // חתונה: שמירת האפליקציה בטלפון כדי שתיפתח מיד, גם בלי אינטרנט. הנתונים עצמם ב-Firebase.
-const CACHE = "erusin-v52";
-const SHELL = ["./", "./index.html", "./app.js?v=49", "./event.js?v=10", "./home.js?v=13", "./compare.js?v=4", "./manifest.json", "./icon-192.png", "./badge-96.png",
+const CACHE = "erusin-v55";
+const SHELL = ["./", "./index.html", "./app.js?v=51", "./event.js?v=12", "./home.js?v=15", "./compare.js?v=4", "./manifest.json", "./icon-192.png", "./badge-96.png",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js",
   "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js", "https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"];
 const CACHEABLE = ["https://www.gstatic.com/firebasejs/", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/"];
@@ -13,7 +13,10 @@ self.addEventListener("fetch", e => {
   if (!same && !CACHEABLE.some(p => req.url.startsWith(p))) return;
   if (same && url.pathname.endsWith("/version.json")) return; // always asked from the server, never kept
   if (req.mode === "navigate") {
-    e.respondWith(fetch(new Request(req.url, { cache: "no-cache", credentials: "same-origin" })).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put("./index.html", c)); return r; }).catch(() => caches.match("./index.html")));
+    // the page opens at once from the phone; a fresh copy is fetched alongside for next time. A new version is caught by
+    // the app's own version check, which reloads, so nothing waits for the network here.
+    const fresh = fetch(new Request(req.url, { cache: "no-cache", credentials: "same-origin" })).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put("./index.html", c)); } return r; });
+    e.respondWith(caches.match("./index.html").then(hit => { if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; } return fresh.catch(() => caches.match("./index.html")); }));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === "opaque") { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); } return r; })));

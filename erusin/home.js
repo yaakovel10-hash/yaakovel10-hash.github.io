@@ -18,7 +18,10 @@ const HTABS = [["home", "בית", "home"], ["book", "משימות", "tasks"], ["
 const fmtLong = d => new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric" }).format(parse(d));
 
 /* ---------- photos: one per part, small enough to keep with the list ---------- */
-const photoOf = place => (S.docs || []).filter(d => d.kind === "photo" && d.place === place).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+// until the shared list answers, the phone remembers which photo goes where (and its tiny copy), so photos show at once on opening
+const PIDX = "erusin-pidx";
+const pidx = () => { try { return JSON.parse(localStorage.getItem(PIDX) || "{}"); } catch (_) { return {}; } };
+const photoOf = place => { const d = (S.docs || []).filter(d => d.kind === "photo" && d.place === place).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; if (d || S.docsReady) return d; const x = pidx()[place]; return x ? Object.assign({ kind: "photo", place }, x) : undefined; };
 // a photo shows at once: from memory, then from the phone's own photo store, and only the first time from the shared list.
 // Until the full photo is ready, a tiny blurred copy that came with the list stands in for it.
 const PCACHE = "photos-erusin";
@@ -30,7 +33,7 @@ function photoUrl(d) {
   if (!u) {
     S.purl[d.id] = "…";
     const key = new Request(location.origin + "/__photo/" + d.id);
-    const done = b => { if (!b || !b.size) throw new Error("empty"); S.purl[d.id] = URL.createObjectURL(b); if (S.view === "home") draw(); };
+    const done = b => { if (!b || !b.size) throw new Error("empty"); S.purl[d.id] = URL.createObjectURL(b); backfillThumb(d, b); if (S.view === "home") draw(); };
     (async () => {
       let hit = null; try { const c = await caches.open(PCACHE); const r = await c.match(key); if (r) hit = await r.blob(); } catch (_) {}
       if (hit && hit.size) return done(hit);
@@ -42,7 +45,21 @@ function photoUrl(d) {
 }
 const photoSrc = d => photoUrl(d) || (d && d.thumb) || null;
 // start every photo as soon as the list arrives, not when its part of the screen is drawn
-function warmPhotos() { (S.docs || []).filter(d => d.kind === "photo").forEach(d => photoUrl(d)); }
+function warmPhotos() {
+  S.docsReady = true;
+  const ix = {}; PLACES.concat(["day"]).forEach(p => { const d = photoOf(p); if (d) ix[p] = { id: d.id, thumb: d.thumb || (S.thumbs || {})[d.id] || null, chunks: d.chunks || 1, type: d.type, at: d.at }; });
+  try { localStorage.setItem(PIDX, JSON.stringify(ix)); } catch (_) {}
+  (S.docs || []).filter(d => d.kind === "photo").forEach(d => photoUrl(d));
+}
+// start the photos this phone already knows, before the shared list arrives
+setTimeout(() => { try { Object.values(pidx()).forEach(x => photoUrl(Object.assign({ kind: "photo" }, x))); } catch (_) {} }, 0);
+// a photo uploaded before tiny copies existed gets one, once, so the next opening (on both phones) shows it at once
+function backfillThumb(d, blob) {
+  if (d.thumb || !S.bid || (S.thumbDone || {})[d.id]) return; (S.thumbDone = S.thumbDone || {})[d.id] = 1;
+  const img = new Image(), u = URL.createObjectURL(blob);
+  img.onload = () => { try { const k = 32 / Math.max(img.width, img.height), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const t = c.toDataURL("image/jpeg", 0.5); (S.thumbs = S.thumbs || {})[d.id] = t; if (S.docsReady && (S.docs || []).some(x => x.id === d.id)) DB.updDoc(S.bid, d.id, { thumb: t }); } catch (_) {} URL.revokeObjectURL(u); };
+  img.src = u;
+}
 async function uploadPhoto(file, place) {
   if (!/^image\//.test(file.type)) return toast("אפשר להעלות רק תמונה");
   toast("מעלה את התמונה...");
@@ -84,14 +101,21 @@ function homeHtml() {
     <div class="cdn">${W ? `<div class="big num">${dd >= 0 ? dd : 0}<small>${dd === 0 ? "היום החתונה" : "ימים"}</small></div>` : `<button class="btn sec" data-go="settings">קביעת תאריך</button>`}<div class="ring">${ring}<span>${isW() ? "מהמחברת בוצע" : "מהמשימות בוצעו"}</span></div></div>
     ${hx("profile") ? nextTwo() + secProgress() : ""}`)}</section>`;
 
-  // 02 budget
+  // 02 guests
+  const st = guestStats();
+  h += `<section class="hsec">${head("02", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
+    <div class="yn"><div><small>כן</small><span class="big num">${st.yes}</span></div><span class="sep"></span><div><small>לא</small><span class="big num">${st.no}</span></div></div>
+    <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>${hx("guests") ? guestsMore() : ""}`
+    : `<div class="big" style="font-size:30px">עוד אין מוזמנים</div><div class="fdiv"></div><div class="blabel">מוסיפים מהטלפון או מדביקים רשימה, ואישורי ההגעה נספרים כאן.</div>`)}</section>`;
+
+  // 03 budget
   const m = moneyStats(), V = (S.vendors || []).filter(v => v.status === "closed" && num(v.price));
   const bySec = {}; V.forEach(v => { const k = SN[v.section] || v.name || "אחר"; bySec[k] = (bySec[k] || 0) + num(v.price); });
   const rows = Object.entries(bySec).sort((a, b) => b[1] - a[1]), tot = rows.reduce((s, [, n]) => s + n, 0);
   const top = rows.slice(0, 4); if (rows.length > 4) top.push(["אחר", rows.slice(4).reduce((s, [, n]) => s + n, 0)]);
   const COL = ["var(--gold)", "var(--ink)", "var(--sand)", "var(--stone)", "#C9BFAF"];
   const total = m.budget != null ? m.budget : m.committed;
-  h += `<section class="hsec">${head("02", "תקציב", "כל ספק, כל מקדמה, עד השקל.", "לספקים וכסף", "info")}${stage("budget", `
+  h += `<section class="hsec">${head("03", "תקציב", "כל ספק, כל מקדמה, עד השקל.", "לספקים וכסף", "info")}${stage("budget", `
     <div class="blabel">${m.budget != null ? "תקציב כולל" : "סגרתם עד עכשיו"}</div><div class="big num" style="margin-top:4px">${money(total || 0)}</div>
     ${top.length ? `<div class="stack" aria-hidden="true">${top.map(([, n], k) => `<i style="flex:${n};background:${COL[k]}"></i>`).join("")}</div>
       <div>${top.map(([name, n], k) => `<div class="brow"><span class="d" style="background:${COL[k]}"></span><span>${esc(name)}</span><span class="p num">${Math.round(n / tot * 100)}%</span></div>`).join("")}</div>`
@@ -99,22 +123,15 @@ function homeHtml() {
     ${hx("budget") ? budgetMore(m) : ""}
     ${m.budget != null && m.committed ? `<div class="fdiv" style="margin-bottom:10px"></div><div class="brow" style="border:0"><span>סגרתם</span><span class="p num" style="margin-inline-start:auto">${money(m.committed)} מתוך ${money(m.budget)}</span></div>` : ""}`)}</section>`;
 
-  // 03 calendar
-  h += `<section class="hsec">${head("03", "יומן", "כל המשימות והתאריכים, במקום אחד.", "למשימות שלי", "today")}${stage("cal", calCard(L))}</section>`;
+  // 04 calendar
+  h += `<section class="hsec">${head("04", "יומן", "כל המשימות והתאריכים, במקום אחד.", "למשימות שלי", "today")}${stage("cal", calCard(L))}</section>`;
 
-  // 04 the wedding day, one for each of us
+  // 05 the wedding day, one for each of us
   const hk = S.homeFor || (isW() ? "wife" : "me"), DD = dayFor(hk), tl = x => `<div class="hday"><span class="num">${esc(x.time || "")}</span><span class="hdot${forOf(x) !== "both" ? " d-" + forOf(x) : ""}" aria-hidden="true"></span><span>${esc(x.what || "")}${hx("day") && (x.place || x.who) ? `<small class="hsub">${esc([x.place, x.who, x.phone].filter(Boolean).join(" · "))}</small>` : ""}</span></div>`;
-  h += `<section class="hsec">${head("04", "יום החתונה", "הלו\"ז של כל אחד מכם, מהבוקר ועד החופה.", "ללו\"ז המלא", "day")}${stage("day", `
+  h += `<section class="hsec">${head("05", "יום החתונה", "הלו\"ז של כל אחד מכם, מהבוקר ועד החופה.", "ללו\"ז המלא", "day")}${stage("day", `
     <div class="seg hseg" role="group" aria-label="של מי">${[["me", P.me], ["wife", P.wife]].map(([key, n]) => `<button class="chip${hk === key ? " on" : ""}" data-hdf="${key}" aria-pressed="${hk === key}">היום של ${esc(n)}</button>`).join("")}</div>
     <div class="fdiv" style="margin-top:12px"></div>
     ${DD.length ? `<div class="hdays">${(hx("day") ? DD : DD.slice(0, 6)).map(tl).join("")}</div>${!hx("day") && DD.length > 6 ? `<div class="blabel" style="margin-top:8px">ועוד ${DD.length - 6} שלבים. לחיצה מראה הכל</div>` : ""}` : `<div class="blabel">עוד אין לו"ז ליום החתונה. ב"ללו"ז המלא" אפשר להתחיל מלו"ז לדוגמה עם היום של כל אחד.</div>`}`)}</section>`;
-
-  // 05 guests
-  const st = guestStats();
-  h += `<section class="hsec">${head("05", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
-    <div class="yn"><div><small>כן</small><span class="big num">${st.yes}</span></div><span class="sep"></span><div><small>לא</small><span class="big num">${st.no}</span></div></div>
-    <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>${hx("guests") ? guestsMore() : ""}`
-    : `<div class="big" style="font-size:30px">עוד אין מוזמנים</div><div class="fdiv"></div><div class="blabel">מוסיפים מהטלפון או מדביקים רשימה, ואישורי ההגעה נספרים כאן.</div>`)}</section>`;
 
   // 06 seating
   h += `<section class="hsec">${head("06", "סידור שולחנות", "מי יושב ליד מי.", "להושבה", "seat")}${stage("seat", seatCard() + (hx("seat") ? seatMore() : ""))}</section>`;
