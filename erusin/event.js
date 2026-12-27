@@ -70,6 +70,8 @@ function guestList(G) {
   S.gset = S.gset || new Set();
   let h = `<div class="who gchips" role="group" aria-label="קבוצות">${[["all", "כולם", headN(G)], ["side:me", "צד חתן", headN(bySide("me"))], ["side:wife", "צד כלה", headN(bySide("wife"))], ...gn.map(n => [n, n, headN(G.filter(g => grpOf(g) === n))]), ["none", "בלי קבוצה", headN(G.filter(g => !grpOf(g)))]].filter(([k, , c]) => k === "all" || k.startsWith("side:") || c).map(([k, n, c]) => `<button class="chip${gg === k ? " on" : ""}" data-gg="${esc(k)}" aria-pressed="${gg === k}">${esc(n)} <span class="num">${c}</span></button>`).join("")}</div>
     <p class="hint" style="margin:6px 4px 0">לחיצה ארוכה על מוזמן מתחילה סימון של כמה מוזמנים, כדי לשייך אותם לקבוצה או לצד חתן או כלה</p>`;
+  if (gn.includes(gg)) { const mine = G.filter(g => grpOf(g) === gg), onSide = k => mine.length && mine.every(g => g.side === k);
+    h += `<div class="gsel-row" style="margin:10px 0 0;align-items:center"><span class="hint" style="flex:1;margin:0">כל הקבוצה ${esc(gg)}</span>${[["me", "לצד חתן"], ["wife", "לצד כלה"]].map(([k, t]) => `<button class="btn ${onSide(k) ? "" : "sec"}" data-gside="${k}" aria-pressed="${onSide(k)}">${onSide(k) ? "ב" + t.slice(1) : t}</button>`).join("")}</div>`; }
   const L = G.filter(g => gg === "all" || (gg.startsWith("side:") ? g.side === gg.slice(5) : gg === "none" ? !grpOf(g) : grpOf(g) === gg)).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "he"));
   const sum = k => L.filter(g => (RSVP[g.rsvp] ? g.rsvp : "pending") === k || (k === "pending" && g.rsvp === "maybe")).reduce((n, g) => n + gN(g), 0);
   h += `<div class="gsum"><div><b class="num">${sum("yes")}</b><small>מגיעים</small></div><div><b class="num">${sum("pending")}</b><small>ממתינים</small></div><div><b class="num">${sum("no")}</b><small>לא מגיעים</small></div></div>`;
@@ -207,6 +209,7 @@ function eventClick(e) {
   if (hit("#gs_all")) { const L = $$(".gc[data-gid]").map(c => c.dataset.gid), all = L.every(id => S.gset.has(id)); L.forEach(id => all ? S.gset.delete(id) : S.gset.add(id)); draw(); return true; }
   if (hit("#gs_go")) { const n = (($("#gs_g") || {}).value || "").trim().slice(0, 40); if (!n) { toast("בחר קבוצה או כתוב שם"); $("#gs_g").focus(); return true; } assignGroup(n); return true; }
   if (hit("#gs_clr")) { assignGroup(""); return true; }
+  const gsx = hit("[data-gside]"); if (gsx) { const side = gsx.dataset.gside, gg = S.gg, ids = guestsAll().filter(g => grpOf(g) === gg && g.side !== side).map(g => g.id); if (ids.length) DB.updGuests(S.bid, ids.map(id => [id, { side }])); toast(`הקבוצה ${gg} שויכה ל${side === "me" ? "צד חתן" : "צד כלה"}`); return true; }
   const gsd = hit("#gs_me") || hit("#gs_wife"); if (gsd) { const side = gsd.id === "gs_me" ? "me" : "wife", ids = [...S.gset]; if (ids.length) { DB.updGuests(S.bid, ids.map(id => [id, { side }])); toast(`${ids.length} מוזמנים שויכו ל${side === "me" ? "צד חתן" : "צד כלה"}`); exitSel(); } return true; }
   if (hit("#t_add")) { const T = tablesAll(); saveTables([...T, { id: rnd(6), name: "שולחן " + (T.length + 1), size: 12 }]); return true; }
   if (hit("#t_many")) { manyTables(); return true; }
