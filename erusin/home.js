@@ -104,8 +104,8 @@ function homeHtml() {
   // 02 guests
   const st = guestStats();
   h += `<section class="hsec">${head("02", "אורחים", "מי מגיע, ומי עוד לא ענה.", "לרשימת האורחים", "guests")}${stage("guests", st.invited ? `
-    <div class="yn"><div><small>כן</small><span class="big num">${st.yes}</span></div><span class="sep"></span><div><small>לא</small><span class="big num">${st.no}</span></div></div>
-    <div class="fdiv"></div><div class="blabel num">${st.invited} מוזמנים, ${st.pending + st.maybe} עוד לא ענו${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>${hx("guests") ? guestsMore() : ""}`
+    <div class="yn"><div><small>הזמנו</small><span class="big num">${st.invited}</span></div><span class="sep"></span><div><small>אישרו הגעה</small><span class="big num">${st.yes}</span></div></div>
+    <div class="fdiv"></div><div class="blabel num">${st.pending + st.maybe} עוד לא ענו, ${st.no} לא מגיעים${st.commit ? `, התחייבות לאולם ${st.commit}` : ""}</div>${hx("guests") ? guestsMore() : ""}`
     : `<div class="big" style="font-size:30px">עוד אין מוזמנים</div><div class="fdiv"></div><div class="blabel">מוסיפים מהטלפון או מדביקים רשימה, ואישורי ההגעה נספרים כאן.</div>`)}</section>`;
 
   // 03 budget
