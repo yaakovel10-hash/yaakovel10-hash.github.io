@@ -3,7 +3,7 @@
    ואפשר להשאיר רק את מה ששונה ביניהם. נטען לפני app.js. */
 "use strict";
 function compareVendors(list, title) {
-  const V = list.filter(v => v.status !== "dropped").sort((a, b) => (a.status === "closed" ? -1 : 0) - (b.status === "closed" ? -1 : 0) || (finalPrice(a) ?? 1e12) - (finalPrice(b) ?? 1e12)).slice(0, 8);
+  const V = list.filter(v => v.status !== "dropped").sort((a, b) => (a.status === "closed") - (b.status === "closed") || (finalPrice(a) ?? 1e12) - (finalPrice(b) ?? 1e12)).slice(0, 8);
   if (V.length < 2) return toast("צריך לפחות שני ספקים כדי להשוות");
   sheet(title ? "השוואה: " + title : "השוואת ספקים", sb => {
     sb.classList.add("cmpsheet");

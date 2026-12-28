@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "54";
+const VERSION = "55";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -950,7 +950,7 @@ function infoHtml() {
   if (M.upcoming.length) h += `<h2 class="sec">תשלומים קרובים <small class="num">${M.upcoming.length}</small></h2><div class="list">${M.upcoming.slice(0, 8).map(({ v, p }) => `<div class="prow${p.due && p.due < T ? " late" : ""}" data-vid="${esc(v.id)}" data-pid="${esc(p.id)}"><button class="ck" data-paynow aria-label="סמן כשולם: ${esc(v.name)}"><span></span></button><button class="pmain" data-vopen><b class="num">${money(p.amount)}</b><span>${esc(v.name)}${p.label ? " · " + esc(p.label) : ""}</span></button><span class="tag num${p.due && p.due < T ? " late" : ""}">${p.due ? esc(fmtD(p.due)) : "בלי תאריך"}</span></div>`).join("")}</div>`;
   const V = S.vendors || [], bySec = SEC.map(([k, n]) => [k, n, V.filter(v => (SN[v.section] ? v.section : "other") === k)]).filter(([, , g]) => g.length);
   h += `<h2 class="sec">ספקים <small class="num">${V.length}</small></h2>`;
-  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh vghc"><span>${esc(n)}</span>${g.filter(v => v.status !== "dropped").length > 1 ? `<button class="chip cmpb" data-cmp="${k}">${IC.sort}השוואה זה מול זה</button>` : ""}</div>${g.sort((x, y) => (x.status === "closed" ? 0 : x.status === "dropped" ? 2 : 1) - (y.status === "closed" ? 0 : y.status === "dropped" ? 2 : 1) || (finalPrice(x) ?? 1e12) - (finalPrice(y) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
+  h += bySec.length ? bySec.map(([k, n, g]) => `<div class="vgroup"><div class="vgh vghc"><span>${esc(n)}</span>${g.filter(v => v.status !== "dropped" && v.status !== "closed").length > 1 ? `<button class="chip cmpb" data-cmp="${k}">${IC.sort}השוואה זה מול זה</button>` : ""}</div>${g.sort((x, y) => (x.status === "closed" ? 1 : x.status === "dropped" ? 2 : 0) - (y.status === "closed" ? 1 : y.status === "dropped" ? 2 : 0) || (finalPrice(x) ?? 1e12) - (finalPrice(y) ?? 1e12)).map(v => { const ps = paysOf(v), pd = ps.filter(p => p.paid).reduce((s, p) => s + (num(p.amount) || 0), 0);
       return `<div class="icard vcard${v.status === "dropped" ? " drop" : ""}" data-vid="${esc(v.id)}"><button class="ih" data-vopen><span>${esc(v.name || "בלי שם")}</span><span class="tag vs-${esc(v.status || "quote")}">${esc(VS[v.status] || VS.quote)}</span></button>
         ${v.phone ? `<div class="vquick"><a class="btn sec" href="tel:${esc(String(v.phone).replace(/[^\d+]/g, ""))}">${IC.phone || IC.chat}שיחה</a>${waNum(v.phone) ? `<a class="btn sec" href="https://wa.me/${waNum(v.phone)}" target="_blank" rel="noopener">${IC.chat}וואטסאפ</a>` : ""}${validTag(v)}</div>` : validTag(v) ? `<div class="vquick">${validTag(v)}</div>` : ""}
         ${num(v.price) != null ? `<div class="irow"><span class="il">מחיר</span><b class="num">${money(finalPrice(v))}${num(v.distFee) ? ` <small class="il">כולל ${money(v.distFee)} מרחק</small>` : ""}${typeof v.vat === "boolean" ? ` <small class="il">${v.vat ? "כולל מע\"מ" : "לפני מע\"מ"}</small>` : ""}${ps.length ? ` <small class="il">· שולם ${money(pd)}</small>` : ""}</b></div>` : ""}
