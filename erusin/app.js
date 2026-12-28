@@ -10,7 +10,7 @@ const FB_CFG = {
 };
 const RECAPTCHA_SITE_KEY = "6LefZSEuAAAAAKFkBHMfJSVMv6wFGJ013fgpVAbW";
 const FCM_VAPID_KEY = "BBRDqq7BOcn5a_rGCkn9kY0NlAHctvbelHqzkPxNQafqIe7tw6WC2xunJOq2sXUfzHjNWQKlEsJtnw6Tg3Bkyzk";
-const VERSION = "55";
+const VERSION = "56";
 const DEMO = /[?&]demo=e\b/.test(location.search);
 const DAY = 864e5;
 
@@ -194,7 +194,8 @@ const FBDB = {
   boards(uid, cb) { return this.fs.collection("erusinBoards").where("members", "array-contains", uid).onSnapshot({ includeMetadataChanges: true }, s => cb(s.docs.map(d => Object.assign({ id: d.id, _pend: d.metadata.hasPendingWrites && !d.data().seeded && !d.data().via ? true : false }, d.data())), s.metadata.fromCache), e => { errAt("קריאת הרשימה")(e); cb(null); }); },
   items(bid, cb, tries = 0) {
     let un = null, stop = false;
-    const go = () => { un = this.fs.collection("erusinBoards/" + bid + "/items").onSnapshot({ includeMetadataChanges: true }, s => { S.offline = s.metadata.fromCache; cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))); }, e => { if (stop) return; if (e && e.code === "permission-denied" && tries < 4) { tries++; setTimeout(() => { if (!stop) go(); }, 1500 * tries); } else errAt("קריאת המשימות")(e); }); };
+    const col = () => { const c = this.fs.collection("erusinBoards/" + bid + "/items"); return isCouple() ? c : c.where("priv", "==", false); };
+    const go = () => { un = col().onSnapshot({ includeMetadataChanges: true }, s => { S.offline = s.metadata.fromCache; cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))); }, e => { if (stop) return; if (e && e.code === "permission-denied" && tries < 4) { tries++; setTimeout(() => { if (!stop) go(); }, 1500 * tries); } else errAt("קריאת המשימות")(e); }); };
     go(); return () => { stop = true; un && un(); };
   },
   createBoard(o) { const ref = this.fs.collection("erusinBoards").doc(); return ref.set(o).catch(e => { errAt("יצירת רשימה")(e); throw e; }).then(() => this.fs.doc("erusinJoin/" + o.tok).set({ board: ref.id, by: o.owner, at: Date.now() }).catch(e => { errAt("יצירת קישור הזמנה")(e); throw e; })).then(() => ref.id); },
@@ -220,8 +221,8 @@ const FBDB = {
       }
     } catch (e) { console.warn("dropEmpty", e); }
   },
-  addItem(bid, o) { const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
-  updItem(bid, iid, p) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
+  addItem(bid, o) { o = withPriv(o); if (o.priv && !isCouple()) { toast(`משימה רק של ${P.me} ו${P.wife} אפשר להוסיף רק מהטלפון שלהם`); return null; } const r = this.fs.collection("erusinBoards/" + bid + "/items").doc(); r.set(o).catch(onErr); return r.id; },
+  updItem(bid, iid, p) { p = privPatch(iid, p); return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).update(p).catch(onErr); },
   delItem(bid, iid) { return this.fs.doc("erusinBoards/" + bid + "/items/" + iid).delete().catch(onErr); },
   guests(bid, cb) { return this.fs.collection("erusinBoards/" + bid + "/guests").onSnapshot(s => cb(s.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => { if (e && e.code === "permission-denied") cb([]); else errAt("קריאת האורחים")(e); }); },
   addGuests(bid, list) { const ids = []; for (let k = 0; k < list.length; k += 400) { const b = this.fs.batch(); list.slice(k, k + 400).forEach(o => { const r = this.fs.collection("erusinBoards/" + bid + "/guests").doc(); ids.push(r.id); b.set(r, o); }); b.commit().catch(errAt("שמירת אורחים")); } return ids; },
@@ -248,7 +249,7 @@ const FBDB = {
   addKey(h, o) { return this.fs.doc("erusinKeys/" + h).set(o); },
   delKey(h) { return this.fs.doc("erusinKeys/" + h).delete(); },
   savePush(id, o) { return this.fs.doc("erusinPush/" + id).set(o).catch(e => { errAt("הפעלת התראות")(e); throw e; }); },
-  async many(bid, rows, merge) { for (let k = 0; k < rows.length; k += 400) { const b = this.fs.batch(); rows.slice(k, k + 400).forEach(([id, o]) => b.set(this.fs.doc("erusinBoards/" + bid + "/items/" + id), o, { merge: !!merge })); await b.commit().catch(errAt("שמירת המשימות")); } }
+  async many(bid, rows, merge) { for (let k = 0; k < rows.length; k += 400) { const b = this.fs.batch(); rows.slice(k, k + 400).forEach(([id, o]) => b.set(this.fs.doc("erusinBoards/" + bid + "/items/" + id), merge ? privPatch(id, o) : withPriv(o), { merge: !!merge })); await b.commit().catch(errAt("שמירת המשימות")); } }
 };
 /* a demo with no server (?demo=e), for checking the screens */
 const MEM = {
@@ -256,14 +257,15 @@ const MEM = {
   onUser(cb) { this._u = { uid: "u1", name: "יעקב", photo: "" }; setTimeout(() => cb(this._u)); },
   login() {}, logout() {},
   boards(uid, cb) { this._bl.push(cb); setTimeout(() => cb(this._b ? [this._b] : [], false)); return () => {}; },
-  items(bid, cb) { this._il.push(cb); setTimeout(() => cb(this._i.slice())); return () => {}; },
-  _emit() { this._bl.forEach(f => f(this._b ? [this._b] : [], false)); this._il.forEach(f => f(this._i.slice())); },
+  _vis() { return isCouple() ? this._i.slice() : this._i.filter(i => i.priv === false); },
+  items(bid, cb) { this._il.push(cb); setTimeout(() => cb(this._vis())); return () => {}; },
+  _emit() { this._bl.forEach(f => f(this._b ? [this._b] : [], false)); this._il.forEach(f => f(this._vis())); },
   createBoard(o) { this._b = Object.assign({ id: "b1" }, o); setTimeout(() => this._emit()); return Promise.resolve("b1"); },
   join() { return Promise.reject(new Error("בתצוגה לדוגמה אי אפשר להצטרף")); },
   updBoard(bid, p) { Object.assign(this._b, p); this._emit(); return Promise.resolve(); },
   dropEmpty() { return Promise.resolve(); },
-  addItem(bid, o) { const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
-  updItem(bid, iid, p) { const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
+  addItem(bid, o) { o = withPriv(o); if (o.priv && !isCouple()) { toast(`משימה רק של ${P.me} ו${P.wife} אפשר להוסיף רק מהטלפון שלהם`); return null; } const id = rnd(8); this._i.push(Object.assign({ id }, o)); this._emit(); return id; },
+  updItem(bid, iid, p) { p = privPatch(iid, p); const x = this._i.find(i => i.id === iid); if (x) Object.assign(x, p); this._emit(); return Promise.resolve(); },
   delItem(bid, iid) { this._i = this._i.filter(i => i.id !== iid); this._emit(); return Promise.resolve(); },
   _g: [], _gl: [], guests(bid, cb) { this._gl.push(cb); setTimeout(() => cb(this._g.map(x => Object.assign({}, x)))); return () => {}; },
   _ge() { this._gl.forEach(f => f(this._g.map(x => JSON.parse(JSON.stringify(x))))); },
@@ -347,7 +349,7 @@ function wordSort(text, ev) {
     const has = re => re.test(line);
     const kind = has(/להזכיר|תזכיר|תזכורת|לא לשכוח|לזכור|זכור/) ? "reminder" : has(/ביקש|ביקשה|ביקשו|מבקש|מבקשת|מבקשים|בקשה|לבקש|רוצה ש|רוצים ש/) ? "request" : "task";
     // who writes decides what "mine" means: Yaakov's parents for him, Hoshen's for her
-    const me = myP(), other = me === "me" ? "wife" : "me";
+    const me = myP() === "wife" ? "wife" : "me", other = me === "me" ? "wife" : "me";
     const myPar = me === "me" ? "myParents" : "herParents", otherPar = me === "me" ? "herParents" : "myParents";
     const both = /שנינו|ביחד|אני וחושן|חושן ואני|אני ויעקב|יעקב ואני|יעקב וחושן|חושן ויעקב/.test(line);
     const person = has(/(אמא|אבא|ההורים|הורים) של חושן|המשפחה של חושן/) ? "herParents" : has(/(אמא|אבא|ההורים|הורים) של יעקב|המשפחה של יעקב/) ? "myParents"
@@ -470,7 +472,7 @@ function startBoards() {
     const want = LS.get("bid", null), b = bs.find(x => x.id === want) || bs.slice().sort((x, y) => ((y.members || []).length - (x.members || []).length) || ((x.at || 0) - (y.at || 0)))[0];
     S.board = b; if (S.snapBoard) { S.snapBoard = false; S.bid = null; }
     if (b._pend) { render(); return; } // wait until the server has the new list, then read its items
-    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); moveOpts();
+    if (S.bid !== b.id) { S.bid = b.id; LS.set("bid", b.id); if (S.unsubItems) S.unsubItems(); S.unsubItems = DB.items(b.id, its => { S.items = its; S.ready = true; S.live = true; render(); fixRemNext(); saveSnap(); seed(); moveOpts(); fixPriv();
         if (LS.get("muse", 0) && !S.museOpen && (b.members || []).length > 1) { S.museOpen = true; LS.del("muse"); setTimeout(museQuick, 500); } });
       if (S.unsubV) S.unsubV(); S.vendors = []; S.vLive = false; S.unsubV = DB.vendors(b.id, vs => { S.vendors = vs; S.vLive = true; render(); moveOpts(); });
       if (S.unsubG) S.unsubG(); S.guests = []; S.unsubG = DB.guests(b.id, gs => { S.guests = gs; render(); });
@@ -505,7 +507,7 @@ function moveOpts() {
   setTimeout(() => { S.moving = false; }, 3000);
 }
 function seed() {
-  const b = S.board; if (!b || b.seeded || !S.live || S.seeding) return; S.seeding = true;
+  const b = S.board; if (!b || b.seeded || !S.live || S.seeding || !isCouple()) return; S.seeding = true;
   const W = b.wedding || null, at = Date.now(), have = new Set(S.items.map(i => i.id));
   const rows = TPL.filter(([id]) => !have.has("t-" + id)).map(([id, sec, title, person, before]) => {
     const o = { title, kind: "task", person, event: "wedding", section: sec, before, dueAuto: true, due: W ? addDays(W, -before) : null, time: null, done: false, at, by: S.user.uid, tpl: true, remSent: false };
@@ -548,9 +550,23 @@ const hasP = (i, k) => ppl(i).includes(k);
 // the person filter: one person, or "both" for what the two of you share
 const whoM = (i, k) => k === "all" || (k === "both" ? hasP(i, "me") && hasP(i, "wife") : hasP(i, k));
 const WHO = () => [["all", "כולם"], ["me", P.me], ["wife", P.wife], ["both", "של שנינו"], ["myParents", P.myParents], ["herParents", P.herParents]];
-const twho = () => S.twho || myP();
+const twho = () => S.twho || (myP() === "guest" ? "all" : myP());
 const pNames = i => ppl(i).map(k => P[k]).join(", ");
-const myP = () => S.board && S.user && S.board.owner && S.user.uid !== S.board.owner ? "wife" : "me";
+// the couple: the owner is Yaakov, Hoshen is b.wife (or, until it is set, the first one who joined). Anyone else is a guest
+const wifeUid = (b = S.board) => b && (b.wife || (b.members || []).find(u => u !== b.owner)) || null;
+const isCouple = () => !S.board || !S.user || S.user.uid === S.board.owner || S.user.uid === wifeUid();
+const myP = () => !S.board || !S.user || !S.board.owner || S.user.uid === S.board.owner ? "me" : S.user.uid === wifeUid() ? "wife" : "guest";
+// a task only for the two of us (Yaakov, Hoshen or both) is private: a guest on the list never gets it
+const privOf = i => ppl(i).every(k => k === "me" || k === "wife");
+const withPriv = o => Object.assign({}, o, { priv: privOf(o) });
+const privPatch = (id, p) => { if (!("people" in p) && !("person" in p)) return p; const cur = (S.items || []).find(x => x.id === id) || {}; return Object.assign({}, p, { priv: privOf(Object.assign({}, cur, p)) }); };
+// the couple's phone fills in priv on old tasks, and records who Hoshen is
+function fixPriv() {
+  if (!S.live || !isCouple() || S.privFixing) return;
+  const b = S.board; if (b && S.user && S.user.uid === b.owner && !b.wife && wifeUid()) DB.updBoard(b.id, { wife: wifeUid() });
+  const rows = S.items.filter(i => i.priv !== privOf(i)).map(i => [i.id, { priv: privOf(i) }]); if (!rows.length) return;
+  S.privFixing = true; DB.many(S.bid, rows, true).finally(() => { S.privFixing = false; });
+}
 const okEv = i => S.ev === "all" || i.event === S.ev;
 // where a task stands, beyond done or not
 const ST = { todo: "לא התחיל", doing: "בתהליך", waiting: "ממתין לתשובה", decide: "להחליט יחד" };
